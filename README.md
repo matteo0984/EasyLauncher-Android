@@ -23,6 +23,12 @@
 **EasyLauncher Android** is the Android companion/port of **[EasyLauncher](https://github.com/matteo0984/EasyLauncher)**, built natively in **Kotlin** and **Jetpack Compose** (Material 3).  
 It lets you organize your retro ROM library by platform, scrape covers and game metadata, manage favorites, and launch your games directly through installed Android emulators.
 
+<div align="center">
+  <img src="docs/screenshots/android_platforms.png" alt="Platforms View" width="31%" />
+  <img src="docs/screenshots/android_games.png" alt="Game Covers Grid" width="31%" />
+  <img src="docs/screenshots/android_detail.png" alt="Game Details" width="31%" />
+</div>
+
 ## Key Features
 
 - **Native Jetpack Compose UI:** Modern Material 3 interface designed for phones, tablets, and Android handhelds.

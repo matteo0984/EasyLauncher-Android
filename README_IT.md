@@ -23,6 +23,12 @@
 **EasyLauncher Android** è la versione Android di **[EasyLauncher](https://github.com/matteo0984/EasyLauncher)**, sviluppata nativamente in **Kotlin** e **Jetpack Compose** (Material 3).  
 Ti permette di organizzare la tua libreria di ROM per piattaforma, scaricare copertine e metadati, gestire i preferiti e avviare i giochi direttamente negli emulatori Android installati.
 
+<div align="center">
+  <img src="docs/screenshots/android_platforms.png" alt="Vista Piattaforme" width="31%" />
+  <img src="docs/screenshots/android_games.png" alt="Griglia Copertine Giochi" width="31%" />
+  <img src="docs/screenshots/android_detail.png" alt="Dettagli Gioco" width="31%" />
+</div>
+
 ## Funzionalità Principali
 
 - **Interfaccia Nativa Jetpack Compose:** Design moderno Material 3 adatto a smartphone, tablet e console portatili Android.
