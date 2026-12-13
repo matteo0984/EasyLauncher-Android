@@ -1,0 +1,931 @@
+package com.easylauncher.android.data
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.Executors
+
+data class PlatformSyncResult(
+    val platformId: Long,
+    val platformName: String,
+    val added: Int,
+    val removed: Int
+)
+
+data class LauncherLibraryState(
+    val platforms: List<PlatformItem> = emptyList(),
+    val favoriteFolders: List<FavoriteFolderItem> = emptyList(),
+    val games: List<GameItem> = emptyList(),
+    val lastImportedFolder: String? = null,
+    val apiKeys: ScrapingApiKeys = ScrapingApiKeys(),
+    val platformSortMode: PlatformSortMode = PlatformSortMode.ALPHABETICAL,
+    val themeMode: AppThemeMode = AppThemeMode.DARK,
+    val backgroundMode: BackgroundMode = BackgroundMode.DEFAULT,
+    val customBackgroundPath: String = "",
+    val language: AppLanguage = AppLanguage.EN
+)
+
+class LauncherRepository(private val context: Context? = null) {
+    private val persistExecutor = Executors.newSingleThreadExecutor()
+    private val _state = MutableStateFlow(loadInitialState())
+    val state: StateFlow<LauncherLibraryState> = _state.asStateFlow()
+
+    private fun storageFile(): File? = context?.filesDir?.let { File(it, "library.json") }
+
+    private fun loadInitialState(): LauncherLibraryState {
+        val file = storageFile()
+        if (file != null && file.isFile) {
+            runCatching {
+                val root = JSONObject(file.readText())
+                val platforms = mutableListOf<PlatformItem>()
+                val pArr = root.optJSONArray("platforms") ?: JSONArray()
+                for (i in 0 until pArr.length()) {
+                    val o = pArr.getJSONObject(i)
+                    val extsArr = o.optJSONArray("romExtensions") ?: JSONArray()
+                    val exts = (0 until extsArr.length()).mapNotNull { extsArr.optString(it).takeIf { s -> s.isNotBlank() } }
+                    platforms += PlatformItem(
+                        id = o.getLong("id"),
+                        name = o.getString("name"),
+                        parentId = if (o.isNull("parentId")) null else o.getLong("parentId"),
+                        badgeColorHex = o.optLong("badgeColorHex", 0xFF3A455E),
+                        shortCode = o.optString("shortCode", ""),
+                        iconAsset = o.optString("iconAsset", ""),
+                        romExtensions = exts,
+                        romTreeUri = o.optString("romTreeUri", ""),
+                        romFolderLabel = o.optString("romFolderLabel", ""),
+                        emulatorPackage = o.optString("emulatorPackage", "com.retroarch.aarch64"),
+                        emulatorCustomPath = o.optString("emulatorCustomPath", ""),
+                        scanSubfolders = o.optBoolean("scanSubfolders", true),
+                        keepFolderStructure = o.optBoolean("keepFolderStructure", false),
+                        sortOrder = o.optInt("sortOrder", i)
+                    )
+                }
+
+                val favs = mutableListOf<FavoriteFolderItem>()
+                val fArr = root.optJSONArray("favoriteFolders") ?: JSONArray()
+                for (i in 0 until fArr.length()) {
+                    val o = fArr.getJSONObject(i)
+                    favs += FavoriteFolderItem(
+                        id = o.getLong("id"),
+                        name = o.getString("name"),
+                        colorHex = o.optLong("colorHex", 0xFFF58A1F),
+                        iconAsset = o.optString("iconAsset", "")
+                    )
+                }
+
+                val games = mutableListOf<GameItem>()
+                val gArr = root.optJSONArray("games") ?: JSONArray()
+                for (i in 0 until gArr.length()) {
+                    val o = gArr.getJSONObject(i)
+                    val ffArr = o.optJSONArray("favoriteFolderIds") ?: JSONArray()
+                    val ffSet = (0 until ffArr.length()).map { ffArr.getLong(it) }.toSet()
+                    games += GameItem(
+                        id = o.getLong("id"),
+                        platformId = o.getLong("platformId"),
+                        title = o.getString("title"),
+                        releaseYear = o.optString("releaseYear", ""),
+                        genre = o.optString("genre", ""),
+                        developer = o.optString("developer", ""),
+                        description = o.optString("description", ""),
+                        romUri = o.optString("romUri", ""),
+                        coverPath = o.optString("coverPath", ""),
+                        coverColorHex = o.optLong("coverColorHex", 0xFF283248),
+                        favoriteFolderIds = ffSet,
+                        playCount = o.optInt("playCount", 0)
+                    )
+                }
+                val akObj = root.optJSONObject("apiKeys")
+                val apiKeys = if (akObj != null) {
+                    ScrapingApiKeys(
+                        theGamesDbKey = akObj.optString("theGamesDbKey", ""),
+                        screenScraperUser = akObj.optString("screenScraperUser", ""),
+                        screenScraperPassword = akObj.optString("screenScraperPassword", ""),
+                        igdbClientId = akObj.optString("igdbClientId", ""),
+                        igdbClientSecret = akObj.optString("igdbClientSecret", ""),
+                        steamGridKey = akObj.optString("steamGridKey", "")
+                    )
+                } else ScrapingApiKeys()
+                val sortModeStr = root.optString("platformSortMode", PlatformSortMode.ALPHABETICAL.name)
+                val sortMode = runCatching { PlatformSortMode.valueOf(sortModeStr) }
+                    .getOrDefault(PlatformSortMode.ALPHABETICAL)
+                val themeStr = root.optString("themeMode", AppThemeMode.DARK.name)
+                val themeMode = runCatching { AppThemeMode.valueOf(themeStr) }
+                    .getOrDefault(AppThemeMode.DARK)
+                val bgStr = root.optString("backgroundMode", BackgroundMode.DEFAULT.name)
+                val bgMode = runCatching { BackgroundMode.valueOf(bgStr) }
+                    .getOrDefault(BackgroundMode.DEFAULT)
+                val customBgPath = root.optString("customBackgroundPath", "")
+                val langStr = root.optString("language", AppLanguage.EN.name)
+                val language = runCatching { AppLanguage.valueOf(langStr) }
+                    .getOrDefault(AppLanguage.EN)
+                return LauncherLibraryState(
+                    platforms = platforms,
+                    favoriteFolders = favs,
+                    games = games,
+                    apiKeys = apiKeys,
+                    platformSortMode = sortMode,
+                    themeMode = themeMode,
+                    backgroundMode = bgMode,
+                    customBackgroundPath = customBgPath,
+                    language = language
+                )
+            }
+        }
+        return createInitialLibrary()
+    }
+
+    private fun persistState(st: LauncherLibraryState) {
+        val file = storageFile() ?: return
+        runCatching {
+            val root = JSONObject()
+            val pArr = JSONArray()
+            for (p in st.platforms) {
+                pArr.put(
+                    JSONObject().apply {
+                        put("id", p.id)
+                        put("name", p.name)
+                        put("parentId", p.parentId ?: JSONObject.NULL)
+                        put("badgeColorHex", p.badgeColorHex)
+                        put("shortCode", p.shortCode)
+                        put("iconAsset", p.iconAsset)
+                        put("romExtensions", JSONArray(p.romExtensions))
+                        put("romTreeUri", p.romTreeUri)
+                        put("romFolderLabel", p.romFolderLabel)
+                        put("emulatorPackage", p.emulatorPackage)
+                        put("emulatorCustomPath", p.emulatorCustomPath)
+                        put("scanSubfolders", p.scanSubfolders)
+                        put("keepFolderStructure", p.keepFolderStructure)
+                        put("sortOrder", p.sortOrder)
+                    }
+                )
+            }
+            val fArr = JSONArray()
+            for (f in st.favoriteFolders) {
+                fArr.put(
+                    JSONObject().apply {
+                        put("id", f.id)
+                        put("name", f.name)
+                        put("colorHex", f.colorHex)
+                        put("iconAsset", f.iconAsset)
+                    }
+                )
+            }
+            val gArr = JSONArray()
+            for (g in st.games) {
+                gArr.put(
+                    JSONObject().apply {
+                        put("id", g.id)
+                        put("platformId", g.platformId)
+                        put("title", g.title)
+                        put("releaseYear", g.releaseYear)
+                        put("genre", g.genre)
+                        put("developer", g.developer)
+                        put("description", g.description)
+                        put("romUri", g.romUri)
+                        put("coverPath", g.coverPath)
+                        put("coverColorHex", g.coverColorHex)
+                        put("favoriteFolderIds", JSONArray(g.favoriteFolderIds.toList()))
+                        put("playCount", g.playCount)
+                    }
+                )
+            }
+            root.put("platforms", pArr)
+            root.put("favoriteFolders", fArr)
+            root.put("games", gArr)
+            root.put("platformSortMode", st.platformSortMode.name)
+            root.put("themeMode", st.themeMode.name)
+            root.put("backgroundMode", st.backgroundMode.name)
+            root.put("customBackgroundPath", st.customBackgroundPath)
+            root.put("language", st.language.name)
+            root.put(
+                "apiKeys",
+                JSONObject().apply {
+                    put("theGamesDbKey", st.apiKeys.theGamesDbKey)
+                    put("screenScraperUser", st.apiKeys.screenScraperUser)
+                    put("screenScraperPassword", st.apiKeys.screenScraperPassword)
+                    put("igdbClientId", st.apiKeys.igdbClientId)
+                    put("igdbClientSecret", st.apiKeys.igdbClientSecret)
+                    put("steamGridKey", st.apiKeys.steamGridKey)
+                }
+            )
+            file.writeText(root.toString())
+        }
+    }
+
+    private fun updateAndPersist(transform: (LauncherLibraryState) -> LauncherLibraryState) {
+        var snapshot: LauncherLibraryState? = null
+        _state.update { cur ->
+            val next = transform(cur)
+            snapshot = next
+            next
+        }
+        snapshot?.let { snap ->
+            persistExecutor.execute { persistState(snap) }
+        }
+    }
+
+    fun savePlatform(
+        editingId: Long?,
+        name: String,
+        shortCode: String,
+        iconAsset: String,
+        badgeColorHex: Long,
+        romExtensions: List<String>,
+        romTreeUri: String,
+        romFolderLabel: String,
+        emulatorPackage: String,
+        emulatorCustomPath: String,
+        scanSubfolders: Boolean = true,
+        keepFolderStructure: Boolean = false
+    ): Pair<Long, Int> {
+        val cleanName = name.trim().ifEmpty { "Piattaforma" }
+        val cleanExts = romExtensions.map { it.trim().trimStart('.').lowercase() }.filter { it.isNotEmpty() }.distinct()
+        val cleanCode = shortCode.trim().ifEmpty {
+            cleanName.take(4).uppercase()
+        }
+        val cleanKeep = scanSubfolders && keepFolderStructure
+        var targetId = editingId ?: 0L
+        updateAndPersist { cur ->
+            if (editingId != null && cur.platforms.any { it.id == editingId }) {
+                cur.copy(
+                    platforms = cur.platforms.map { p ->
+                        if (p.id != editingId) p
+                        else p.copy(
+                            name = cleanName,
+                            shortCode = cleanCode,
+                            iconAsset = iconAsset,
+                            badgeColorHex = badgeColorHex,
+                            romExtensions = cleanExts,
+                            romTreeUri = romTreeUri,
+                            romFolderLabel = romFolderLabel,
+                            emulatorPackage = emulatorPackage.trim(),
+                            emulatorCustomPath = emulatorCustomPath.trim(),
+                            scanSubfolders = scanSubfolders,
+                            keepFolderStructure = cleanKeep
+                        )
+                    }
+                )
+            } else {
+                val nextId = (cur.platforms.maxOfOrNull { it.id } ?: 0L) + 1L
+                val nextOrder = (cur.platforms.filter { it.parentId == null }.maxOfOrNull { it.sortOrder } ?: -1) + 1
+                targetId = nextId
+                val item = PlatformItem(
+                    id = nextId,
+                    name = cleanName,
+                    parentId = null,
+                    badgeColorHex = badgeColorHex,
+                    shortCode = cleanCode,
+                    iconAsset = iconAsset,
+                    romExtensions = cleanExts,
+                    romTreeUri = romTreeUri,
+                    romFolderLabel = romFolderLabel,
+                    emulatorPackage = emulatorPackage.trim().ifEmpty { "com.retroarch.aarch64" },
+                    emulatorCustomPath = emulatorCustomPath.trim(),
+                    scanSubfolders = scanSubfolders,
+                    keepFolderStructure = cleanKeep,
+                    sortOrder = nextOrder
+                )
+                cur.copy(platforms = cur.platforms + item)
+            }
+        }
+        val added = if (context != null && romTreeUri.isNotBlank()) {
+            scanPlatformRoms(context, targetId)
+        } else 0
+        return targetId to added
+    }
+
+    fun setPlatformSortMode(mode: PlatformSortMode) {
+        updateAndPersist { cur ->
+            val normalizedPlatforms = if (mode == PlatformSortMode.CUSTOM) {
+                val roots = cur.platforms
+                    .filter { it.parentId == null }
+                    .sortedWith(compareBy<PlatformItem> { it.sortOrder }.thenBy { it.id })
+                val orderMap = roots.mapIndexed { idx, p -> p.id to idx }.toMap()
+                cur.platforms.map { p ->
+                    val o = orderMap[p.id]
+                    if (o != null) p.copy(sortOrder = o) else p
+                }
+            } else cur.platforms
+            cur.copy(platforms = normalizedPlatforms, platformSortMode = mode)
+        }
+    }
+
+    fun movePlatformTo(platformId: Long, targetIndex: Int) {
+        updateAndPersist { cur ->
+            val roots = cur.platforms
+                .filter { it.parentId == null }
+                .sortedWith(compareBy<PlatformItem> { it.sortOrder }.thenBy { it.id })
+                .toMutableList()
+            val fromIdx = roots.indexOfFirst { it.id == platformId }
+            if (fromIdx < 0 || roots.isEmpty()) return@updateAndPersist cur
+            val toIdx = targetIndex.coerceIn(0, roots.lastIndex)
+            if (fromIdx == toIdx) return@updateAndPersist cur
+            val item = roots.removeAt(fromIdx)
+            roots.add(toIdx, item)
+            val orderMap = roots.mapIndexed { i, p -> p.id to i }.toMap()
+            cur.copy(
+                platforms = cur.platforms.map { p ->
+                    val o = orderMap[p.id]
+                    if (o != null) p.copy(sortOrder = o) else p
+                }
+            )
+        }
+    }
+
+    fun movePlatform(platformId: Long, delta: Int) {
+        if (delta == 0) return
+        updateAndPersist { cur ->
+            val roots = cur.platforms
+                .filter { it.parentId == null }
+                .sortedWith(compareBy<PlatformItem> { it.sortOrder }.thenBy { it.id })
+                .toMutableList()
+            val idx = roots.indexOfFirst { it.id == platformId }
+            if (idx < 0) return@updateAndPersist cur
+            val targetIdx = (idx + delta).coerceIn(0, roots.lastIndex)
+            if (targetIdx == idx) return@updateAndPersist cur
+            val item = roots.removeAt(idx)
+            roots.add(targetIdx, item)
+            val orderMap = roots.mapIndexed { i, p -> p.id to i }.toMap()
+            cur.copy(
+                platforms = cur.platforms.map { p ->
+                    val o = orderMap[p.id]
+                    if (o != null) p.copy(sortOrder = o) else p
+                }
+            )
+        }
+    }
+
+    fun saveAppearance(
+        themeMode: AppThemeMode,
+        backgroundMode: BackgroundMode,
+        customBackgroundPath: String
+    ) {
+        updateAndPersist { cur ->
+            cur.copy(
+                themeMode = themeMode,
+                backgroundMode = backgroundMode,
+                customBackgroundPath = customBackgroundPath
+            )
+        }
+    }
+
+    fun saveLanguage(language: AppLanguage) {
+        updateAndPersist { cur ->
+            cur.copy(language = language)
+        }
+    }
+
+    fun saveApiKeys(keys: ScrapingApiKeys) {
+        updateAndPersist { cur ->
+            cur.copy(
+                apiKeys = keys.copy(
+                    theGamesDbKey = keys.theGamesDbKey.trim(),
+                    screenScraperUser = keys.screenScraperUser.trim(),
+                    screenScraperPassword = keys.screenScraperPassword.trim(),
+                    igdbClientId = keys.igdbClientId.trim(),
+                    igdbClientSecret = keys.igdbClientSecret.trim(),
+                    steamGridKey = keys.steamGridKey.trim()
+                )
+            )
+        }
+    }
+
+    fun updateGameCoverPath(gameId: Long, coverPath: String) {
+        updateAndPersist { cur ->
+            cur.copy(
+                games = cur.games.map { g ->
+                    if (g.id == gameId) g.copy(coverPath = coverPath) else g
+                }
+            )
+        }
+    }
+
+    fun updateGameDescription(gameId: Long, description: String) {
+        val clean = description.trim()
+        if (clean.isBlank()) return
+        updateAndPersist { cur ->
+            cur.copy(
+                games = cur.games.map { g ->
+                    if (g.id == gameId) g.copy(description = clean) else g
+                }
+            )
+        }
+    }
+
+    fun updateGameMetadata(
+        gameId: Long,
+        title: String,
+        releaseYear: String,
+        genre: String,
+        developer: String,
+        description: String,
+        coverPath: String
+    ) {
+        val cleanTitle = title.trim()
+        updateAndPersist { cur ->
+            cur.copy(
+                games = cur.games.map { g ->
+                    if (g.id == gameId) {
+                        g.copy(
+                            title = cleanTitle.ifBlank { g.title },
+                            releaseYear = releaseYear.trim(),
+                            genre = genre.trim(),
+                            developer = developer.trim(),
+                            description = description.trim(),
+                            coverPath = coverPath.trim()
+                        )
+                    } else g
+                }
+            )
+        }
+    }
+
+    fun clearMetadataForPlatforms(platformIds: Set<Long>?) {
+        val curState = _state.value
+        val expandedIds = platformIds?.let { CoverScraper.expandPlatformIds(curState.platforms, it) }
+        curState.games.forEach { g ->
+            if ((expandedIds == null || g.platformId in expandedIds) && g.coverPath.isNotBlank()) {
+                runCatching {
+                    val f = File(g.coverPath)
+                    if (f.exists()) f.delete()
+                }
+            }
+        }
+        updateAndPersist { cur ->
+            val exp = platformIds?.let { CoverScraper.expandPlatformIds(cur.platforms, it) }
+            cur.copy(
+                games = cur.games.map { g ->
+                    if (exp == null || g.platformId in exp) {
+                        g.copy(
+                            coverPath = "",
+                            description = "",
+                            releaseYear = "",
+                            genre = "",
+                            developer = ""
+                        )
+                    } else g
+                }
+            )
+        }
+    }
+
+    fun updateGameScrapedMetadata(gameId: Long, meta: ScrapedMetadata) {
+        if (meta.isEmpty()) return
+        updateAndPersist { cur ->
+            cur.copy(
+                games = cur.games.map { g ->
+                    if (g.id == gameId) {
+                        val hasPlaceholderDesc = g.description.isBlank() ||
+                            g.description.startsWith("File ROM rilevato", ignoreCase = true)
+                        val hasPlaceholderGenre = g.genre.isBlank() ||
+                            g.genre.startsWith("ROM", ignoreCase = true)
+                        val hasBadDev = g.developer.isBlank() || "?" in g.developer
+                        g.copy(
+                            description = if (hasPlaceholderDesc && meta.description.isNotBlank()) meta.description else g.description,
+                            releaseYear = if (g.releaseYear.isBlank() && meta.releaseYear.isNotBlank()) meta.releaseYear else g.releaseYear,
+                            genre = if (hasPlaceholderGenre && meta.genre.isNotBlank()) meta.genre else g.genre,
+                            developer = if (hasBadDev && meta.developer.isNotBlank()) meta.developer else g.developer
+                        )
+                    } else g
+                }
+            )
+        }
+    }
+
+    fun scrapeMissingCovers(
+        ctx: Context,
+        platformIds: Set<Long>? = null,
+        overwriteExisting: Boolean = false
+    ): CoverScrapeSummary {
+        val snapshot = _state.value
+        val (summary, updatedPaths) = CoverScraper.scrapeMissingCovers(
+            ctx,
+            snapshot.platforms,
+            snapshot.games,
+            snapshot.apiKeys,
+            targetPlatformIds = platformIds,
+            overwriteExisting = overwriteExisting,
+            language = snapshot.language,
+            onMetadataSaved = { gameId, meta ->
+                updateGameScrapedMetadata(gameId, meta)
+            }
+        )
+        if (updatedPaths.isNotEmpty()) {
+            updateAndPersist { cur ->
+                cur.copy(
+                    games = cur.games.map { g ->
+                        val path = updatedPaths[g.id]
+                        if (path != null) g.copy(coverPath = path) else g
+                    }
+                )
+            }
+        }
+        return summary
+    }
+
+    fun deletePlatform(platformId: Long) {
+        updateAndPersist { cur ->
+            val removeIds = cur.platforms
+                .filter { it.id == platformId || it.parentId == platformId }
+                .map { it.id }
+                .toSet() + platformId
+            cur.copy(
+                platforms = cur.platforms.filterNot { it.id in removeIds },
+                games = cur.games.filterNot { it.platformId in removeIds }
+            )
+        }
+    }
+
+    private data class DiscoveredRom(
+        val fileName: String,
+        val uri: Uri,
+        val relativeFolderPath: String
+    )
+
+    private fun collectDescendantIds(platforms: List<PlatformItem>, rootId: Long): Set<Long> {
+        val result = mutableSetOf(rootId)
+        var added = true
+        while (added) {
+            added = false
+            for (p in platforms) {
+                if (p.parentId != null && p.parentId in result && p.id !in result) {
+                    result += p.id
+                    added = true
+                }
+            }
+        }
+        return result
+    }
+
+    private fun syncSinglePlatformState(
+        cur: LauncherLibraryState,
+        plat: PlatformItem,
+        discovered: List<DiscoveredRom>,
+        removeMissing: Boolean
+    ): Triple<LauncherLibraryState, Int, Int> {
+        val allowedExts = plat.romExtensions.map { it.lowercase() }.toSet()
+        val arcadeKw = listOf("arcade", "mame", "fbneo", "fba", "capcom", "konami", "namco", "taito", "neo geo", "neogeo", "classici")
+        fun isArcadeFamily(p: PlatformItem): Boolean {
+            var curP: PlatformItem? = p
+            while (curP != null) {
+                val low = "${curP.name} ${curP.shortCode}".lowercase()
+                if (arcadeKw.any { it in low }) return true
+                val pid = curP.parentId ?: break
+                curP = cur.platforms.firstOrNull { it.id == pid }
+            }
+            return false
+        }
+        val isArcadePlat = isArcadeFamily(plat)
+        val mameBiosStems = setOf(
+            "aleck64", "alg_bios", "aristmk5", "aristmk6", "atomiswave", "awbios",
+            "bubsys", "cchip", "chihiro", "cpzn1", "cpzn2", "cvs",
+            "deco_mlc", "decocass", "f355bios", "hikaru", "hng64", "isgsm",
+            "kaneko16", "konamigv", "konamigx", "lindbergh", "macsbios", "maxaflex",
+            "megaplay", "megatech", "namco50", "namco51", "namco52", "namco53",
+            "namco54", "namcoc67", "namcoc68", "namcoc69", "namcoc70", "namcoc74",
+            "namcoc75", "namcoc76", "naomi", "naomi2", "naomigd", "neogeo", "nss",
+            "pgm", "playch10", "qsound", "skns", "stvbios", "sys246", "sys256",
+            "sys573", "taitofx1", "taitogn", "tps", "triforce", "v4bios", "ym2608"
+        )
+        val validDiscovered = discovered.filter { d ->
+            val ext = d.fileName.substringAfterLast('.', "").lowercase()
+            val stem = d.fileName.substringBeforeLast('.').lowercase()
+            (allowedExts.isEmpty() || ext in allowedExts) && !(isArcadePlat && stem in mameBiosStems)
+        }
+        val validUriSet = validDiscovered.map { it.uri.toString() }.toSet()
+
+        val newPlatforms = cur.platforms.toMutableList()
+        val newGames = cur.games.toMutableList()
+        var nextPlatformId = (newPlatforms.maxOfOrNull { it.id } ?: 0L) + 1L
+        var nextGameId = (newGames.maxOfOrNull { it.id } ?: 0L) + 1L
+
+        val familyIds = collectDescendantIds(newPlatforms, plat.id)
+
+        var removedCount = 0
+        if (removeMissing || isArcadePlat) {
+            val iterator = newGames.listIterator()
+            while (iterator.hasNext()) {
+                val g = iterator.next()
+                val gStem = g.romUri.substringAfterLast('/').substringBeforeLast('.').lowercase()
+                val isBios = isArcadePlat && g.platformId in familyIds && (gStem in mameBiosStems || g.title.lowercase() in mameBiosStems)
+                if (isBios || (removeMissing && g.platformId in familyIds && g.romUri.isNotBlank() && g.romUri !in validUriSet)) {
+                    iterator.remove()
+                    removedCount++
+                }
+            }
+        }
+
+        fun ensureChildPlatform(parentId: Long, folderName: String): Long {
+            val existing = newPlatforms.firstOrNull {
+                it.parentId == parentId && it.name.equals(folderName, ignoreCase = true)
+            }
+            if (existing != null) return existing.id
+            val child = PlatformItem(
+                id = nextPlatformId++,
+                name = folderName,
+                parentId = parentId,
+                badgeColorHex = plat.badgeColorHex,
+                shortCode = plat.shortCode,
+                iconAsset = plat.iconAsset,
+                romExtensions = plat.romExtensions,
+                romTreeUri = "",
+                romFolderLabel = folderName,
+                emulatorPackage = plat.emulatorPackage,
+                emulatorCustomPath = plat.emulatorCustomPath,
+                scanSubfolders = plat.scanSubfolders,
+                keepFolderStructure = plat.keepFolderStructure
+            )
+            newPlatforms += child
+            return child.id
+        }
+
+        fun targetPlatformFor(relFolder: String): Long {
+            if (!plat.scanSubfolders || !plat.keepFolderStructure || relFolder.isBlank()) {
+                return plat.id
+            }
+            var currentId = plat.id
+            for (seg in relFolder.split('/').filter { it.isNotBlank() }) {
+                currentId = ensureChildPlatform(currentId, seg)
+            }
+            return currentId
+        }
+
+        var addedCount = 0
+        for (d in validDiscovered) {
+            val uriStr = d.uri.toString()
+            val targetId = targetPlatformFor(d.relativeFolderPath)
+            val existingIdx = newGames.indexOfFirst { it.platformId in familyIds && it.romUri == uriStr }
+            if (existingIdx >= 0) {
+                if (newGames[existingIdx].platformId != targetId) {
+                    newGames[existingIdx] = newGames[existingIdx].copy(platformId = targetId)
+                }
+                continue
+            }
+            val ext = d.fileName.substringAfterLast('.', "").lowercase()
+            val cleanTitle = d.fileName.substringBeforeLast('.')
+                .replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), "")
+                .trim()
+                .ifEmpty { d.fileName }
+            newGames += GameItem(
+                id = nextGameId++,
+                platformId = targetId,
+                title = cleanTitle,
+                genre = "",
+                description = "",
+                romUri = uriStr,
+                coverColorHex = plat.badgeColorHex
+            )
+            addedCount++
+        }
+
+        // Rimuove eventuali sottocartelle rimaste vuote (o se keepFolderStructure è disattivato)
+        var pruned = true
+        while (pruned) {
+            pruned = false
+            val itP = newPlatforms.listIterator()
+            while (itP.hasNext()) {
+                val p = itP.next()
+                if (p.id != plat.id && p.id in familyIds) {
+                    val hasGames = newGames.any { it.platformId == p.id }
+                    val hasChildren = newPlatforms.any { it.parentId == p.id }
+                    if (!hasGames && !hasChildren) {
+                        itP.remove()
+                        pruned = true
+                    }
+                }
+            }
+        }
+
+        return Triple(cur.copy(platforms = newPlatforms, games = newGames), addedCount, removedCount)
+    }
+
+    fun syncAllPlatformRoms(ctx: Context): List<PlatformSyncResult> {
+        val platformsWithFolders = _state.value.platforms.filter { it.parentId == null && it.romTreeUri.isNotBlank() }
+        if (platformsWithFolders.isEmpty()) return emptyList()
+
+        val discoveredByPlatform = mutableMapOf<Long, List<DiscoveredRom>>()
+        for (plat in platformsWithFolders) {
+            val treeUri = Uri.parse(plat.romTreeUri)
+            discoveredByPlatform[plat.id] = collectFilesFromTree(ctx, treeUri, recursive = plat.scanSubfolders)
+        }
+
+        val results = mutableListOf<PlatformSyncResult>()
+        updateAndPersist { cur ->
+            var state = cur
+            for (plat in platformsWithFolders) {
+                val latestPlat = state.platforms.firstOrNull { it.id == plat.id } ?: continue
+                val discovered = discoveredByPlatform[plat.id] ?: emptyList()
+                val (nextState, added, removed) = syncSinglePlatformState(state, latestPlat, discovered, removeMissing = true)
+                state = nextState
+                results += PlatformSyncResult(
+                    platformId = plat.id,
+                    platformName = plat.name,
+                    added = added,
+                    removed = removed
+                )
+            }
+            state
+        }
+        return results
+    }
+
+    fun scanPlatformRoms(ctx: Context, platformId: Long): Int {
+        val plat = _state.value.platforms.firstOrNull { it.id == platformId } ?: return 0
+        if (plat.romTreeUri.isBlank()) return 0
+        val treeUri = Uri.parse(plat.romTreeUri)
+        val discovered = collectFilesFromTree(ctx, treeUri, recursive = plat.scanSubfolders)
+        if (discovered.isEmpty()) return 0
+
+        var addedCount = 0
+        updateAndPersist { cur ->
+            val latestPlat = cur.platforms.firstOrNull { it.id == platformId } ?: return@updateAndPersist cur
+            val (nextState, added, _) = syncSinglePlatformState(cur, latestPlat, discovered, removeMissing = false)
+            addedCount = added
+            nextState.copy(lastImportedFolder = plat.romFolderLabel.ifEmpty { treeUri.lastPathSegment })
+        }
+        return addedCount
+    }
+
+    private fun collectFilesFromTree(ctx: Context, treeUri: Uri, recursive: Boolean = true): List<DiscoveredRom> {
+        val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val queue = ArrayDeque<Pair<String, String>>()
+        queue.add(rootDocId to "")
+        val discovered = mutableListOf<DiscoveredRom>()
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        )
+        while (queue.isNotEmpty()) {
+            val (docId, relPath) = queue.removeFirst()
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+            runCatching {
+                ctx.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                    val idIdx = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameIdx = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeIdx = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    while (cursor.moveToNext()) {
+                        val cId = cursor.getString(idIdx) ?: continue
+                        val name = cursor.getString(nameIdx) ?: continue
+                        val mime = cursor.getString(mimeIdx) ?: ""
+                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            if (recursive) {
+                                val nextRel = if (relPath.isEmpty()) name else "$relPath/$name"
+                                queue.add(cId to nextRel)
+                            }
+                        } else {
+                            val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, cId)
+                            discovered += DiscoveredRom(name, fileUri, relPath)
+                        }
+                    }
+                }
+            }
+        }
+        return discovered
+    }
+
+    fun toggleGameFavoriteFolder(gameId: Long, folderId: Long) {
+        updateAndPersist { cur ->
+            val updated = cur.games.map { g ->
+                if (g.id != gameId) g
+                else {
+                    val nextSet = if (folderId in g.favoriteFolderIds) {
+                        g.favoriteFolderIds - folderId
+                    } else {
+                        g.favoriteFolderIds + folderId
+                    }
+                    g.copy(favoriteFolderIds = nextSet)
+                }
+            }
+            cur.copy(games = updated)
+        }
+    }
+
+    fun createFavoriteFolder(name: String): Long? {
+        val clean = name.trim()
+        if (clean.isEmpty()) return null
+        var createdId: Long? = null
+        updateAndPersist { cur ->
+            val existing = cur.favoriteFolders.firstOrNull { it.name.equals(clean, ignoreCase = true) }
+            if (existing != null) {
+                createdId = existing.id
+                cur
+            } else {
+                val nextId = (cur.favoriteFolders.maxOfOrNull { it.id } ?: 0L) + 1L
+                createdId = nextId
+                cur.copy(favoriteFolders = cur.favoriteFolders + FavoriteFolderItem(nextId, clean))
+            }
+        }
+        return createdId
+    }
+
+    fun renameFavoriteFolder(folderId: Long, newName: String): Boolean {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return false
+        updateAndPersist { cur ->
+            cur.copy(
+                favoriteFolders = cur.favoriteFolders.map { f ->
+                    if (f.id == folderId) f.copy(name = clean) else f
+                }
+            )
+        }
+        return true
+    }
+
+    fun updateFavoriteFolderIcon(folderId: Long, iconAsset: String) {
+        updateAndPersist { cur ->
+            cur.copy(
+                favoriteFolders = cur.favoriteFolders.map { f ->
+                    if (f.id == folderId) f.copy(iconAsset = iconAsset) else f
+                }
+            )
+        }
+    }
+
+    fun deleteFavoriteFolder(folderId: Long) {
+        updateAndPersist { cur ->
+            cur.copy(
+                favoriteFolders = cur.favoriteFolders.filterNot { it.id == folderId },
+                games = cur.games.map { g ->
+                    if (folderId in g.favoriteFolderIds) {
+                        g.copy(favoriteFolderIds = g.favoriteFolderIds - folderId)
+                    } else g
+                }
+            )
+        }
+    }
+
+    fun recordGameLaunched(gameId: Long) {
+        updateAndPersist { cur ->
+            cur.copy(
+                games = cur.games.map { g ->
+                    if (g.id == gameId) g.copy(playCount = g.playCount + 1) else g
+                }
+            )
+        }
+    }
+
+    fun importRomsFromTreeUri(ctx: Context, treeUri: Uri): Int {
+        val discovered = collectFilesFromTree(ctx, treeUri)
+        if (discovered.isEmpty()) return 0
+
+        var addedCount = 0
+        updateAndPersist { cur ->
+            var nextGameId = (cur.games.maxOfOrNull { it.id } ?: 0L) + 1L
+            val newGames = cur.games.toMutableList()
+            val extToPlatform = cur.platforms
+                .filter { it.parentId == null }
+                .flatMap { p -> p.romExtensions.map { ext -> ext.lowercase() to p.id } }
+                .toMap()
+
+            for ((fileName, uri) in discovered) {
+                val ext = fileName.substringAfterLast('.', "").lowercase()
+                val platId = extToPlatform[ext] ?: continue
+                val cleanTitle = fileName.substringBeforeLast('.')
+                    .replace(Regex("\\([^)]*\\)|\\[[^]]*]"), "")
+                    .trim()
+                    .ifEmpty { fileName }
+                if (newGames.none { it.romUri == uri.toString() }) {
+                    newGames += GameItem(
+                        id = nextGameId++,
+                        platformId = platId,
+                        title = cleanTitle,
+                        genre = "",
+                        description = "",
+                        romUri = uri.toString(),
+                        coverColorHex = 0xFF2B374F
+                    )
+                    addedCount++
+                }
+            }
+            cur.copy(games = newGames, lastImportedFolder = treeUri.lastPathSegment)
+        }
+        return addedCount
+    }
+
+    companion object {
+        @Volatile
+        private var instance: LauncherRepository? = null
+
+        fun getInstance(context: Context): LauncherRepository {
+            return instance ?: synchronized(this) {
+                instance ?: LauncherRepository(context.applicationContext).also { instance = it }
+            }
+        }
+
+        private fun createInitialLibrary(): LauncherLibraryState {
+            return LauncherLibraryState(
+                platforms = emptyList(),
+                favoriteFolders = emptyList(),
+                games = emptyList()
+            )
+        }
+    }
+}
