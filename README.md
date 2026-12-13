@@ -3,6 +3,9 @@
   <h1>EasyLauncher Android</h1>
   <p><strong>Open Source Retro Game &amp; Emulator Frontend for Android (Kotlin / Jetpack Compose)</strong></p>
   <p>
+    <a href="https://github.com/matteo0984/EasyLauncher-Android/releases/latest">
+      <img src="https://img.shields.io/badge/Download-v1.0%20APK-3ddc84?style=for-the-badge&logo=android" alt="Download v1.0 APK" />
+    </a>
     <img src="https://img.shields.io/badge/License-MIT%20Open%20Source-3fb950?style=for-the-badge" alt="MIT License" />
     <img src="https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%2B)-3ddc84?style=for-the-badge&logo=android" alt="Android" />
     <a href="https://github.com/matteo0984/EasyLauncher">
@@ -36,6 +39,12 @@ It lets you organize your retro ROM library by platform, scrape covers and game 
 - **Metadata & Cover Scraping:** Fetch game titles, covers, descriptions, genres, release years, developers, and publishers with built-in description translation.
 - **Direct Emulator Launching:** Launch ROMs directly into external Android emulators.
 - **Multi-Language Support:** Built-in localization via `AppStrings.kt`.
+
+## Download Pre-Built App (APK)
+
+1. Go to the **[Releases](https://github.com/matteo0984/EasyLauncher-Android/releases)** page.
+2. Download **`EasyLauncher.apk`** on your Android device.
+3. Open the APK file to install (enable *"Install from unknown sources"* if prompted).
 
 ## Build from Source
 

@@ -3,6 +3,9 @@
   <h1>EasyLauncher Android</h1>
   <p><strong>Frontend Open Source per Emulatori e Collezioni Retro su Android (Kotlin / Jetpack Compose)</strong></p>
   <p>
+    <a href="https://github.com/matteo0984/EasyLauncher-Android/releases/latest">
+      <img src="https://img.shields.io/badge/Download-v1.0%20APK-3ddc84?style=for-the-badge&logo=android" alt="Download v1.0 APK" />
+    </a>
     <img src="https://img.shields.io/badge/Licenza-MIT%20Open%20Source-3fb950?style=for-the-badge" alt="MIT License" />
     <img src="https://img.shields.io/badge/Piattaforma-Android%208.0%2B%20(API%2026%2B)-3ddc84?style=for-the-badge&logo=android" alt="Android" />
     <a href="https://github.com/matteo0984/EasyLauncher">
@@ -36,6 +39,12 @@ Ti permette di organizzare la tua libreria di ROM per piattaforma, scaricare cop
 - **Scraping Metadati e Copertine:** Scarica titoli, copertine, descrizioni, generi, anno di uscita, sviluppatore ed editore con traduzione integrata delle trame.
 - **Avvio Diretto Emulatori:** Lancia le ROM direttamente negli emulatori Android configurati.
 - **Supporto Multilingua:** Localizzazione integrata tramite `AppStrings.kt`.
+
+## Scarica l'App già Compilata (APK)
+
+1. Vai alla pagina **[Releases](https://github.com/matteo0984/EasyLauncher-Android/releases)**.
+2. Scarica **`EasyLauncher.apk`** sul tuo dispositivo Android.
+3. Apri il file APK per installarlo (se richiesto, consenti l'installazione da origini sconosciute).
 
 ## Compilazione da Sorgente
 
