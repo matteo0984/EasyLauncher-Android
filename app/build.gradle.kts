@@ -1,8 +1,17 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
 }
+
+val localProps = Properties().apply {
+  val f = rootProject.file("local.properties")
+  if (f.isFile) f.inputStream().use { load(it) }
+}
+val ssDevId = (localProps.getProperty("ss.devId") ?: System.getenv("SS_DEV_ID") ?: "").replace("\"", "\\\"")
+val ssDevPassword = (localProps.getProperty("ss.devPassword") ?: System.getenv("SS_DEV_PASSWORD") ?: "").replace("\"", "\\\"")
 
 android {
   namespace = "com.easylauncher.android"
@@ -13,6 +22,8 @@ android {
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
+    buildConfigField("String", "SS_DEV_ID", "\"$ssDevId\"")
+    buildConfigField("String", "SS_DEV_PASSWORD", "\"$ssDevPassword\"")
   }
 
   buildTypes {
@@ -28,7 +39,7 @@ android {
   buildFeatures {
     compose = true
     aidl = false
-    buildConfig = false
+    buildConfig = true
     shaders = false
   }
 

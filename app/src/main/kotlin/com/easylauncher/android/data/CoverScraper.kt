@@ -3,6 +3,7 @@ package com.easylauncher.android.data
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import com.easylauncher.android.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
@@ -1955,8 +1956,13 @@ object CoverScraper {
         needCover: Boolean = true
     ): Pair<ByteArray?, ScrapedMetadata> {
         if (user.isBlank() || password.isBlank()) return null to ScrapedMetadata()
+        val devId = BuildConfig.SS_DEV_ID
+        val devPw = BuildConfig.SS_DEV_PASSWORD
+        if (devId.isBlank() || devPw.isBlank()) return null to ScrapedMetadata()
         val sysId = resolveScreenScraperSystemId(platform)
-        val baseAuth = "devid=&devpassword=&softname=EasyLauncherAndroid&output=json" +
+        val baseAuth = "devid=${URLEncoder.encode(devId, "UTF-8")}" +
+            "&devpassword=${URLEncoder.encode(devPw, "UTF-8")}" +
+            "&softname=EasyLauncher&output=json" +
             "&ssid=${URLEncoder.encode(user, "UTF-8")}" +
             "&sspassword=${URLEncoder.encode(password, "UTF-8")}" +
             (sysId?.let { "&systemeid=$it" } ?: "")
