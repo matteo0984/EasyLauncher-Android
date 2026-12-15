@@ -26,6 +26,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -36,6 +38,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -1503,67 +1506,131 @@ private fun EasyTopBar(
     val appIcon = rememberAssetBitmap("app_icon.png")
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val (clockText, batteryPct) = rememberClockAndBattery()
-    var showZoomSlider by remember { mutableStateOf(false) }
 
     val zoomControls: @Composable () -> Unit = {
         if (showZoom) {
-            IconButton(
-                onClick = { showZoomSlider = true },
-                modifier = Modifier.size(if (isLandscape) 32.dp else 40.dp)
-            ) {
-                Icon(
-                    Icons.Default.GridView,
-                    contentDescription = "Zoom copertine",
-                    tint = EasyAccent,
-                    modifier = Modifier.size(if (isLandscape) 19.dp else 22.dp)
-                )
-            }
-        }
-    }
+            val range = (maxCols - minCols).coerceAtLeast(1)
+            val fraction = ((maxCols - currentColumns).toFloat() / range.toFloat()).coerceIn(0f, 1f)
+            val trackWidth = 108.dp
+            val thumbSize = 20.dp
+            val maxThumbOffset = trackWidth - thumbSize
 
-    if (showZoomSlider && showZoom) {
-        AlertDialog(
-            onDismissRequest = { showZoomSlider = false },
-            containerColor = EasySurface,
-            title = {
-                Text(
-                    s.zoomTitle(currentColumns),
-                    color = EasyTextPrimary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val stepsCount = (maxCols - minCols - 1).coerceAtLeast(0)
-                    Slider(
-                        value = (maxCols - currentColumns).toFloat(),
-                        onValueChange = { v ->
-                            val target = maxCols - kotlin.math.round(v).toInt()
-                            onSetColumns(target.coerceIn(minCols, maxCols))
-                        },
-                        valueRange = 0f..(maxCols - minCols).toFloat(),
-                        steps = stepsCount,
-                        colors = SliderDefaults.colors(
-                            thumbColor = EasyAccent,
-                            activeTrackColor = EasyAccent
-                        )
+            Row(
+                modifier = Modifier
+                    .height(24.dp)
+                    .background(Color(0xFF1A2232).copy(alpha = 0.92f), CircleShape)
+                    .border(1.dp, Color(0xFF334155), CircleShape)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable {
+                            val next = (currentColumns + 1).coerceIn(minCols, maxCols)
+                            if (next != currentColumns) onSetColumns(next)
+                        }
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "L1",
+                        color = if (currentColumns < maxCols) EasyAccent else EasyTextSecondary.copy(alpha = 0.5f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                }
+
+                Box(
+                    modifier = Modifier
+                        .width(trackWidth)
+                        .height(22.dp)
+                        .pointerInput(minCols, maxCols, currentColumns) {
+                            fun updateFromX(xPx: Float) {
+                                val w = size.width.toFloat().coerceAtLeast(1f)
+                                val frac = (xPx / w).coerceIn(0f, 1f)
+                                val target = (maxCols - kotlin.math.round(frac * range).toInt()).coerceIn(minCols, maxCols)
+                                if (target != currentColumns) onSetColumns(target)
+                            }
+                            detectTapGestures { offset ->
+                                updateFromX(offset.x)
+                            }
+                        }
+                        .pointerInput(minCols, maxCols) {
+                            fun updateFromX(xPx: Float) {
+                                val w = size.width.toFloat().coerceAtLeast(1f)
+                                val frac = (xPx / w).coerceIn(0f, 1f)
+                                val target = (maxCols - kotlin.math.round(frac * range).toInt()).coerceIn(minCols, maxCols)
+                                onSetColumns(target)
+                            }
+                            detectHorizontalDragGestures { change, _ ->
+                                change.consume()
+                                updateFromX(change.position.x)
+                            }
+                        },
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF334155))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction.coerceAtLeast(0.08f))
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(EasyAccent.copy(alpha = 0.75f))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .offset(x = maxThumbOffset * fraction)
+                            .size(thumbSize)
+                            .clip(CircleShape)
+                            .background(EasyAccent)
+                            .border(1.dp, Color(0xFFFFD8A8), CircleShape),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(s.zoomSmall(maxCols), color = EasyTextSecondary, fontSize = 11.sp)
-                        Text(s.zoomLarge(minCols), color = EasyTextSecondary, fontSize = 11.sp)
+                        Text(
+                            text = "$currentColumns",
+                            color = Color(0xFF0A0D14),
+                            fontSize = 10.sp,
+                            lineHeight = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            textAlign = TextAlign.Center,
+                            style = androidx.compose.ui.text.TextStyle(
+                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                                lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                                    alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                                    trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.Both
+                                )
+                            )
+                        )
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showZoomSlider = false }) {
-                    Text(s.close, color = EasyAccent, fontWeight = FontWeight.Bold)
+
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable {
+                            val next = (currentColumns - 1).coerceIn(minCols, maxCols)
+                            if (next != currentColumns) onSetColumns(next)
+                        }
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "R1",
+                        color = if (currentColumns > minCols) EasyAccent else EasyTextSecondary.copy(alpha = 0.5f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
                 }
             }
-        )
+        }
     }
 
     val batteryBadge: @Composable () -> Unit = {
@@ -1743,27 +1810,29 @@ private fun EasyTopBar(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = if (showZoom) 4.dp else 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     logoAndTitle(Modifier.weight(1f))
-                if (showNewFavFolder && isLandscape) {
-                    IconButton(onClick = onNewFavFolderClick) {
-                        Icon(
-                            Icons.Default.CreateNewFolder,
-                            contentDescription = "Nuova cartella preferiti",
-                            tint = EasyAccent
-                        )
-                    }
-                }
-                    zoomControls()
                     if (showSearch) {
-                        IconButton(onClick = onSearchClick) {
+                        IconButton(onClick = onSearchClick, modifier = Modifier.size(40.dp)) {
                             Icon(Icons.Default.Search, contentDescription = "Cerca", tint = EasyTextPrimary)
                         }
                     }
-                    IconButton(onClick = onSettingsClick) {
+                    IconButton(onClick = onSettingsClick, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Default.Settings, contentDescription = "Impostazioni", tint = EasyAccent)
+                    }
+                }
+                if (showZoom) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        zoomControls()
                     }
                 }
             }
@@ -3397,41 +3466,63 @@ private fun FolderTileCard(
             BorderStroke(1.dp, accent.copy(alpha = 0.45f))
         }
     ) {
-        val s = LocalAppStrings.current
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(if (isLandscape) 1.0f else 0.78f)
-                .padding(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            if (customBitmap != null) {
-                Image(
-                    bitmap = customBitmap,
-                    contentDescription = name,
-                    contentScale = ContentScale.Fit,
-                    filterQuality = FilterQuality.High,
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(RoundedCornerShape(10.dp))
+        val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isCompact = maxWidth < 110.dp
+            val pad = if (isCompact) 6.dp else 10.dp
+            val iconSize = if (isCompact) (maxWidth * 0.40f).coerceIn(26.dp, 42.dp) else 52.dp
+            val titleFontSize = if (isCompact) 11.sp else 14.sp
+            val titleLineHeight = if (isCompact) 13.sp else 17.sp
+            val countFontSize = if (isCompact) 10.sp else 12.sp
+            val gapAfterIcon = if (isCompact) 4.dp else 10.dp
+            val minTileHeight = maxWidth * (if (isLandscape) 0.95f else 1.18f)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = minTileHeight)
+                    .padding(horizontal = pad, vertical = pad),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                if (customBitmap != null) {
+                    Image(
+                        bitmap = customBitmap,
+                        contentDescription = name,
+                        contentScale = ContentScale.Fit,
+                        filterQuality = FilterQuality.High,
+                        modifier = Modifier
+                            .size(iconSize)
+                            .clip(RoundedCornerShape(if (isCompact) 8.dp else 10.dp))
+                    )
+                } else {
+                    Icon(
+                        Icons.Default.Folder,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(iconSize)
+                    )
+                }
+                Spacer(Modifier.height(gapAfterIcon))
+                Text(
+                    text = name,
+                    color = EasyTextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = titleFontSize,
+                    lineHeight = titleLineHeight,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
-            } else {
-                Icon(Icons.Default.Folder, contentDescription = null, tint = accent, modifier = Modifier.size(54.dp))
+                Spacer(Modifier.height(if (isCompact) 2.dp else 4.dp))
+                Text(
+                    s.gamesCount(count),
+                    color = EasyTextSecondary,
+                    fontSize = countFontSize,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = name,
-                color = EasyTextPrimary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(LocalAppStrings.current.gamesCount(count), color = EasyTextSecondary, fontSize = 12.sp)
         }
     }
 }
