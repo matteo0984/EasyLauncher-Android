@@ -75,6 +75,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
@@ -157,6 +158,7 @@ import com.easylauncher.android.data.CoverScrapeService
 import com.easylauncher.android.data.CoverScrapeSummary
 import com.easylauncher.android.data.CoverScraper
 import com.easylauncher.android.data.EmulatorLauncher
+import com.easylauncher.android.data.HomeLauncherHelper
 import com.easylauncher.android.data.FavoriteFolderItem
 import com.easylauncher.android.data.GameItem
 import com.easylauncher.android.data.KnownEmulators
@@ -225,6 +227,7 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
     var confirmDeleteFavFolder by remember { mutableStateOf<FavoriteFolderItem?>(null) }
     var missingEmulatorInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showPlatformEditor by remember { mutableStateOf(false) }
+    var homeLauncherEnabled by remember { mutableStateOf(HomeLauncherHelper.isHomeEnabled(context)) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var isSyncingPlatforms by remember { mutableStateOf(false) }
@@ -271,7 +274,7 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
         }
     }
 
-    BackHandler(enabled = screen !is LauncherScreen.Platforms) {
+    BackHandler(enabled = screen !is LauncherScreen.Platforms || HomeLauncherHelper.isDefaultHome(context)) {
         navigateBack()
     }
 
@@ -888,6 +891,7 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
     if (showSettingsDialog) {
         SettingsDialog(
             sortMode = lib.platformSortMode,
+            homeLauncherEnabled = homeLauncherEnabled,
             onDismiss = { showSettingsDialog = false },
             onNewPlatform = {
                 editingPlatform = null
@@ -936,6 +940,18 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                     delay(90)
                     showSettingsDialog = false
                 }
+            },
+            onToggleHomeLauncher = {
+                val next = !homeLauncherEnabled
+                HomeLauncherHelper.setHomeEnabled(context, next)
+                homeLauncherEnabled = next
+                if (next) {
+                    HomeLauncherHelper.openHomeSettings(context)
+                }
+            },
+            onOpenAndroidSettings = {
+                showSettingsDialog = false
+                HomeLauncherHelper.openAndroidSettings(context)
             }
         )
     }
@@ -1712,13 +1728,16 @@ private fun EasyTopBar(
 @Composable
 private fun SettingsDialog(
     sortMode: PlatformSortMode,
+    homeLauncherEnabled: Boolean,
     onDismiss: () -> Unit,
     onNewPlatform: () -> Unit,
     onRefreshPlatformFolders: () -> Unit,
     onOpenScrapeCovers: () -> Unit,
     onOpenPlatformSort: () -> Unit,
     onOpenAppearance: () -> Unit,
-    onOpenLanguage: () -> Unit
+    onOpenLanguage: () -> Unit,
+    onToggleHomeLauncher: () -> Unit,
+    onOpenAndroidSettings: () -> Unit
 ) {
     val s = LocalAppStrings.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -1862,6 +1881,25 @@ private fun SettingsDialog(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        settingsOptionCard(
+                            icon = Icons.Default.Home,
+                            title = s.homeLauncherTitle,
+                            subtitle = if (homeLauncherEnabled) s.homeLauncherEnabledSub else s.homeLauncherDisabledSub,
+                            onClick = onToggleHomeLauncher,
+                            modifier = Modifier.weight(1f)
+                        )
+                        settingsOptionCard(
+                            icon = Icons.Default.Settings,
+                            title = s.androidSettingsTitle,
+                            subtitle = s.androidSettingsSub,
+                            onClick = onOpenAndroidSettings,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -1925,6 +1963,20 @@ private fun SettingsDialog(
                         title = s.languageTitle,
                         subtitle = s.languageSub,
                         onClick = onOpenLanguage,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    settingsOptionCard(
+                        icon = Icons.Default.Home,
+                        title = s.homeLauncherTitle,
+                        subtitle = if (homeLauncherEnabled) s.homeLauncherEnabledSub else s.homeLauncherDisabledSub,
+                        onClick = onToggleHomeLauncher,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    settingsOptionCard(
+                        icon = Icons.Default.Settings,
+                        title = s.androidSettingsTitle,
+                        subtitle = s.androidSettingsSub,
+                        onClick = onOpenAndroidSettings,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
