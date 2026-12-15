@@ -1410,7 +1410,7 @@ object CoverScraper {
         val dbTmp = File(context.filesDir, "launchbox_meta.db.tmp")
         return runCatching {
             val tDl0 = System.currentTimeMillis()
-            onStatus(1, "Prima scansione: scaricamento pacchetto metadati…")
+            onStatus(1, "__FIRST_SCAN_DL__:")
             val conn = (URL("https://gamesdb.launchbox-app.com/Metadata.zip").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 20_000
                 readTimeout = 60_000
@@ -1439,7 +1439,7 @@ object CoverScraper {
                                 } else {
                                     (1 + (mb / 2L).toInt()).coerceIn(1, 60)
                                 }
-                                onStatus(dlPct, "Prima scansione: scaricamento pacchetto metadati ($mb MB$totMb)…")
+                                onStatus(dlPct, "__FIRST_SCAN_DL__:$mb MB$totMb")
                             }
                         }
                     }
@@ -1448,7 +1448,7 @@ object CoverScraper {
                 conn.disconnect()
             }
 
-            onStatus(66, "Prima scansione: preparazione database metadati…")
+            onStatus(66, "__FIRST_SCAN_PREP__:0")
             val tDlMs = System.currentTimeMillis() - tDl0
             android.util.Log.i("ELTiming", "DOWNLOAD_MS=$tDlMs")
             val tIdx0 = System.currentTimeMillis()
@@ -1538,7 +1538,7 @@ object CoverScraper {
                                             if (wantedPlatforms.isNotEmpty() && platTrim !in wantedPlatforms) {
                                                 if (scannedCount % 25_000 == 0) {
                                                     val idxPct = (66 + (scannedCount / 8_000)).coerceIn(66, 95)
-                                                    onStatus(idxPct, "Prima scansione: preparazione database ($indexedCount giochi)…")
+                                                    onStatus(idxPct, "__FIRST_SCAN_PREP__:$indexedCount")
                                                 }
                                                 curTag = ""
                                                 ev = parser.next()
@@ -1564,7 +1564,7 @@ object CoverScraper {
                                                 indexedCount++
                                                 if (indexedCount % 5_000 == 0) {
                                                     val idxPct = (66 + (scannedCount / 8_000)).coerceIn(66, 95)
-                                                    onStatus(idxPct, "Prima scansione: preparazione database ($indexedCount giochi)…")
+                                                    onStatus(idxPct, "__FIRST_SCAN_PREP__:$indexedCount")
                                                 }
                                             }
                                         } else if (endTag == "GameAlternateName" && inAlt) {
@@ -1590,7 +1590,7 @@ object CoverScraper {
                         entry = zis.nextEntry
                     }
                 }
-                onStatus(97, "Prima scansione: ottimizzazione indice metadati…")
+                onStatus(97, "__FIRST_SCAN_OPT__")
                 db.execSQL("CREATE INDEX idx_lb_plat_norm ON games(plat_low, norm)")
                 db.execSQL("CREATE INDEX idx_lb_plat ON games(plat_low)")
                 db.execSQL("CREATE INDEX idx_lb_alt_norm ON alt_names(norm)")
@@ -1599,7 +1599,7 @@ object CoverScraper {
                 db.endTransaction()
                 db.close()
             }
-            onStatus(100, "Pacchetto metadati pronto! Avvio scansione giochi…")
+            onStatus(100, "__FIRST_SCAN_READY__")
             val tIdxMs = System.currentTimeMillis() - tIdx0
             android.util.Log.i("ELTiming", "INDEX_MS=$tIdxMs")
             if (dbFile.exists()) dbFile.delete()

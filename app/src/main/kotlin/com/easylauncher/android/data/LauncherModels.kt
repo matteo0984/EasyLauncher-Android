@@ -115,6 +115,7 @@ data class GameItem(
     val coverColorHex: Long = 0xFF283248,
     val favoriteFolderIds: Set<Long> = emptySet(),
     val playCount: Int = 0,
+    val playTimeSeconds: Long = 0L,
     val extraDiscs: List<DiscEntry> = emptyList()
 ) {
     val isFavorite: Boolean get() = favoriteFolderIds.isNotEmpty()

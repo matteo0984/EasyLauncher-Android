@@ -106,6 +106,7 @@ class LauncherRepository(private val context: Context? = null) {
                         coverColorHex = o.optLong("coverColorHex", 0xFF283248),
                         favoriteFolderIds = ffSet,
                         playCount = o.optInt("playCount", 0),
+                        playTimeSeconds = o.optLong("playTimeSeconds", 0L),
                         extraDiscs = extraDiscs
                     )
                 }
@@ -201,6 +202,7 @@ class LauncherRepository(private val context: Context? = null) {
                         put("coverColorHex", g.coverColorHex)
                         put("favoriteFolderIds", JSONArray(g.favoriteFolderIds.toList()))
                         put("playCount", g.playCount)
+                        put("playTimeSeconds", g.playTimeSeconds)
                         if (g.extraDiscs.isNotEmpty()) {
                             put("extraDiscs", JSONArray().apply {
                                 g.extraDiscs.forEach { d ->
@@ -931,6 +933,17 @@ class LauncherRepository(private val context: Context? = null) {
             cur.copy(
                 games = cur.games.map { g ->
                     if (g.id == gameId) g.copy(playCount = g.playCount + 1) else g
+                }
+            )
+        }
+    }
+
+    fun recordGamePlayTime(gameId: Long, deltaSeconds: Long) {
+        if (deltaSeconds <= 0L) return
+        updateAndPersist { cur ->
+            cur.copy(
+                games = cur.games.map { g ->
+                    if (g.id == gameId) g.copy(playTimeSeconds = g.playTimeSeconds + deltaSeconds) else g
                 }
             )
         }
