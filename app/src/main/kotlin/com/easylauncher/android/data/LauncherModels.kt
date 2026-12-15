@@ -138,6 +138,13 @@ data class ScrapingApiKeys(
     }
 }
 
+data class RetroArchCorePreset(
+    val label: String,
+    val coreFile: String,
+    val systems: String,
+    val shortCodes: Set<String> = emptySet()
+)
+
 data class EmulatorPreset(
     val name: String,
     val packageName: String,
@@ -339,6 +346,44 @@ object KnownEmulators {
 
     fun findPreset(packageName: String): EmulatorPreset? =
         presets.firstOrNull { it.packageName == packageName }
+
+    val retroArchCores = listOf(
+        RetroArchCorePreset("FCEUmm (NES)", "fceumm_libretro_android.so", "NES / FDS", setOf("NES")),
+        RetroArchCorePreset("Nestopia UE (NES)", "nestopia_libretro_android.so", "NES / FDS", setOf("NES")),
+        RetroArchCorePreset("Snes9x (SNES)", "snes9x_libretro_android.so", "Super Nintendo", setOf("SNES")),
+        RetroArchCorePreset("bsnes (SNES)", "bsnes_libretro_android.so", "Super Nintendo", setOf("SNES")),
+        RetroArchCorePreset("Gambatte (GB / GBC)", "gambatte_libretro_android.so", "Game Boy / Color", setOf("GB", "GBC")),
+        RetroArchCorePreset("SameBoy (GB / GBC)", "sameboy_libretro_android.so", "Game Boy / Color", setOf("GB", "GBC")),
+        RetroArchCorePreset("mGBA (GBA / GB / GBC)", "mgba_libretro_android.so", "Game Boy Advance / GB / GBC", setOf("GBA", "GB", "GBC")),
+        RetroArchCorePreset("Mupen64Plus-Next GLES3 (N64)", "mupen64plus_next_gles3_libretro_android.so", "Nintendo 64", setOf("N64")),
+        RetroArchCorePreset("ParaLLEl N64 (N64)", "parallel_n64_libretro_android.so", "Nintendo 64", setOf("N64")),
+        RetroArchCorePreset("melonDS (NDS)", "melonds_libretro_android.so", "Nintendo DS", setOf("NDS")),
+        RetroArchCorePreset("DeSmuME (NDS)", "desmume_libretro_android.so", "Nintendo DS", setOf("NDS")),
+        RetroArchCorePreset("Citra (3DS)", "citra_libretro_android.so", "Nintendo 3DS", setOf("3DS")),
+        RetroArchCorePreset("PCSX ReARMed (PS1)", "pcsx_rearmed_libretro_android.so", "PlayStation", setOf("PS1")),
+        RetroArchCorePreset("SwanStation (PS1)", "swanstation_libretro_android.so", "PlayStation", setOf("PS1")),
+        RetroArchCorePreset("Beetle PSX HW (PS1)", "mednafen_psx_hw_libretro_android.so", "PlayStation", setOf("PS1")),
+        RetroArchCorePreset("PPSSPP (PSP)", "ppsspp_libretro_android.so", "PlayStation Portable", setOf("PSP")),
+        RetroArchCorePreset("Genesis Plus GX (SMS / MD / GG / SCD)", "genesis_plus_gx_libretro_android.so", "Sega 8/16-bit & CD", setOf("SMS", "MD", "SCD", "GG")),
+        RetroArchCorePreset("PicoDrive (32X / MD / SMS)", "picodrive_libretro_android.so", "Sega 32X / Mega Drive", setOf("32X", "MD", "SMS", "SCD")),
+        RetroArchCorePreset("Yabause (Saturn)", "yabause_libretro_android.so", "Sega Saturn", setOf("SAT")),
+        RetroArchCorePreset("Flycast (Dreamcast / Naomi)", "flycast_libretro_android.so", "Dreamcast", setOf("DC", "ARC")),
+        RetroArchCorePreset("FinalBurn Neo (Arcade / Neo Geo)", "fbneo_libretro_android.so", "Arcade / Neo Geo", setOf("ARC", "NEO")),
+        RetroArchCorePreset("MAME Current (Arcade)", "mame_libretro_android.so", "Arcade MAME", setOf("ARC", "NEO")),
+        RetroArchCorePreset("Beetle PCE (PC Engine)", "mednafen_pce_libretro_android.so", "PC Engine / TurboGrafx", setOf("PCE")),
+        RetroArchCorePreset("Stella (Atari 2600)", "stella_libretro_android.so", "Atari 2600", setOf("2600")),
+        RetroArchCorePreset("Handy (Atari Lynx)", "handy_libretro_android.so", "Atari Lynx", setOf("LYNX")),
+        RetroArchCorePreset("PUAE (Commodore Amiga)", "puae_libretro_android.so", "Commodore Amiga", setOf("AMIGA")),
+        RetroArchCorePreset("VICE x64 (Commodore 64)", "vice_x64_libretro_android.so", "Commodore 64", setOf("C64")),
+        RetroArchCorePreset("DOSBox Pure (DOS)", "dosbox_pure_libretro_android.so", "DOS", setOf("DOS"))
+    )
+
+    fun coresForPlatform(shortCode: String, isCustom: Boolean): List<RetroArchCorePreset> {
+        if (isCustom || shortCode.isBlank()) return retroArchCores
+        val code = shortCode.trim().uppercase()
+        val filtered = retroArchCores.filter { code in it.shortCodes }
+        return filtered.ifEmpty { retroArchCores }
+    }
 
     fun recommendedRetroArchCore(platform: PlatformItem?): String {
         val code = platform?.shortCode?.uppercase().orEmpty()
