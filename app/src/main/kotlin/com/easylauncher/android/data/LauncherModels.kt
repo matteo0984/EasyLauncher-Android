@@ -141,23 +141,230 @@ data class ScrapingApiKeys(
 data class EmulatorPreset(
     val name: String,
     val packageName: String,
-    val note: String
+    val note: String,
+    val activityClass: String = "",
+    val action: String = "android.intent.action.VIEW",
+    val romExtraKey: String = "",
+    val needsFilePath: Boolean = false
 )
 
 object KnownEmulators {
     val presets = listOf(
-        EmulatorPreset("RetroArch (64-bit)", "com.retroarch.aarch64", "Multi-sistema (GB, GBC, GBA, SNES, Arcade, ecc.)"),
-        EmulatorPreset("RetroArch", "com.retroarch", "Multi-sistema standard"),
-        EmulatorPreset("Lemuroid", "com.swordfish.lemuroid", "All-in-one facile per Android"),
-        EmulatorPreset("DuckStation", "com.github.stenzek.duckstation", "PlayStation (PS1)"),
-        EmulatorPreset("PPSSPP", "org.ppsspp.ppsspp", "PlayStation Portable (PSP)"),
-        EmulatorPreset("Dolphin", "org.dolphinemu.dolphinemu", "GameCube / Wii"),
-        EmulatorPreset("NetherSX2 / AetherSX2", "xyz.aethersx2.android", "PlayStation 2"),
-        EmulatorPreset("M64Plus FZ", "org.mupen64plusae.v3.fzurita", "Nintendo 64"),
-        EmulatorPreset("melonDS", "me.magnum.melonds", "Nintendo DS"),
-        EmulatorPreset("DraStic", "com.dsemu.drastic", "Nintendo DS"),
-        EmulatorPreset("Citra / Lime3DS", "org.citra.citra_emu", "Nintendo 3DS"),
-        EmulatorPreset("Eden / Yuzu", "dev.eden.eden_emulator", "Nintendo Switch"),
-        EmulatorPreset("Redream", "io.recompiled.redream", "Sega Dreamcast")
+        EmulatorPreset(
+            name = "RetroArch (64-bit)",
+            packageName = "com.retroarch.aarch64",
+            note = "Multi-sistema (GB, GBC, GBA, SNES, Arcade, ecc.)",
+            activityClass = "com.retroarch.browser.retroactivity.RetroActivityFuture",
+            action = "android.intent.action.MAIN",
+            romExtraKey = "ROM",
+            needsFilePath = true
+        ),
+        EmulatorPreset(
+            name = "RetroArch (32-bit)",
+            packageName = "com.retroarch.ra32",
+            note = "Multi-sistema 32-bit",
+            activityClass = "com.retroarch.browser.retroactivity.RetroActivityFuture",
+            action = "android.intent.action.MAIN",
+            romExtraKey = "ROM",
+            needsFilePath = true
+        ),
+        EmulatorPreset(
+            name = "RetroArch",
+            packageName = "com.retroarch",
+            note = "Multi-sistema standard",
+            activityClass = "com.retroarch.browser.retroactivity.RetroActivityFuture",
+            action = "android.intent.action.MAIN",
+            romExtraKey = "ROM",
+            needsFilePath = true
+        ),
+        EmulatorPreset(
+            name = "Lemuroid",
+            packageName = "com.swordfish.lemuroid",
+            note = "All-in-one facile per Android"
+        ),
+        EmulatorPreset(
+            name = "DuckStation",
+            packageName = "com.github.stenzek.duckstation",
+            note = "PlayStation (PS1)",
+            activityClass = "com.github.stenzek.duckstation.EmulationActivity",
+            action = "android.intent.action.VIEW",
+            romExtraKey = "bootPath"
+        ),
+        EmulatorPreset(
+            name = "PPSSPP",
+            packageName = "org.ppsspp.ppsspp",
+            note = "PlayStation Portable (PSP)",
+            activityClass = "org.ppsspp.ppsspp.PpssppActivity",
+            action = "android.intent.action.VIEW"
+        ),
+        EmulatorPreset(
+            name = "PPSSPP Gold",
+            packageName = "org.ppsspp.ppssppgold",
+            note = "PlayStation Portable (PSP)",
+            activityClass = "org.ppsspp.ppssppgold.PpssppActivity",
+            action = "android.intent.action.VIEW"
+        ),
+        EmulatorPreset(
+            name = "Dolphin",
+            packageName = "org.dolphinemu.dolphinemu",
+            note = "GameCube / Wii",
+            activityClass = "org.dolphinemu.dolphinemu.ui.main.MainActivity",
+            action = "android.intent.action.MAIN",
+            romExtraKey = "AutoStartFile",
+            needsFilePath = true
+        ),
+        EmulatorPreset(
+            name = "NetherSX2 / AetherSX2",
+            packageName = "xyz.aethersx2.android",
+            note = "PlayStation 2",
+            activityClass = "xyz.aethersx2.android.EmulationActivity",
+            action = "android.intent.action.MAIN",
+            romExtraKey = "bootPath"
+        ),
+        EmulatorPreset(
+            name = "M64Plus FZ",
+            packageName = "org.mupen64plusae.v3.fzurita",
+            note = "Nintendo 64",
+            activityClass = "paulscode.android.mupen64plusae.SplashActivity",
+            action = "android.intent.action.VIEW"
+        ),
+        EmulatorPreset(
+            name = "M64Plus FZ Pro",
+            packageName = "org.mupen64plusae.v3.fzurita.pro",
+            note = "Nintendo 64",
+            activityClass = "paulscode.android.mupen64plusae.SplashActivity",
+            action = "android.intent.action.VIEW"
+        ),
+        EmulatorPreset(
+            name = "melonDS",
+            packageName = "me.magnum.melonds",
+            note = "Nintendo DS",
+            activityClass = "me.magnum.melonds.ui.emulator.EmulatorActivity",
+            action = "android.intent.action.VIEW",
+            romExtraKey = "PATH"
+        ),
+        EmulatorPreset(
+            name = "DraStic",
+            packageName = "com.dsemu.drastic",
+            note = "Nintendo DS",
+            activityClass = "com.dsemu.drastic.DraSticActivity",
+            action = "android.intent.action.VIEW",
+            romExtraKey = "GAMEPATH",
+            needsFilePath = true
+        ),
+        EmulatorPreset(
+            name = "Azahar",
+            packageName = "org.azahar_emu.azahar",
+            note = "Nintendo 3DS",
+            activityClass = "org.azahar_emu.azahar.features.emulation.ui.EmulationActivity",
+            action = "android.intent.action.VIEW"
+        ),
+        EmulatorPreset(
+            name = "Lime3DS",
+            packageName = "io.github.lime3ds.android",
+            note = "Nintendo 3DS",
+            activityClass = "io.github.lime3ds.android.features.emulation.ui.EmulationActivity",
+            action = "android.intent.action.VIEW"
+        ),
+        EmulatorPreset(
+            name = "Citra",
+            packageName = "org.citra.citra_emu",
+            note = "Nintendo 3DS",
+            activityClass = "org.citra.citra_emu.features.emulation.ui.EmulationActivity",
+            action = "android.intent.action.VIEW"
+        ),
+        EmulatorPreset(
+            name = "Citra MMJ",
+            packageName = "org.citra.emu",
+            note = "Nintendo 3DS",
+            activityClass = "org.citra.emu.ui.EmulationActivity",
+            action = "android.intent.action.VIEW",
+            romExtraKey = "GamePath",
+            needsFilePath = true
+        ),
+        EmulatorPreset(
+            name = "Eden",
+            packageName = "dev.eden.eden_emulator",
+            note = "Nintendo Switch",
+            activityClass = "org.yuzu.yuzu_emu.activities.EmulationActivity",
+            action = "android.intent.action.VIEW"
+        ),
+        EmulatorPreset(
+            name = "Sudachi",
+            packageName = "dev.sudachi.sudachi",
+            note = "Nintendo Switch",
+            activityClass = "org.yuzu.yuzu_emu.activities.EmulationActivity",
+            action = "android.intent.action.VIEW"
+        ),
+        EmulatorPreset(
+            name = "Yuzu",
+            packageName = "org.yuzu.yuzu_emu",
+            note = "Nintendo Switch",
+            activityClass = "org.yuzu.yuzu_emu.activities.EmulationActivity",
+            action = "android.intent.action.VIEW"
+        ),
+        EmulatorPreset(
+            name = "Cemu",
+            packageName = "info.cemu.cemu",
+            note = "Nintendo Wii U"
+        ),
+        EmulatorPreset(
+            name = "Vita3K",
+            packageName = "org.vita3k.emulator",
+            note = "Sony PS Vita"
+        ),
+        EmulatorPreset(
+            name = "Redream",
+            packageName = "io.recompiled.redream",
+            note = "Sega Dreamcast",
+            activityClass = "io.recompiled.redream.MainActivity",
+            action = "android.intent.action.VIEW"
+        ),
+        EmulatorPreset(
+            name = "Flycast",
+            packageName = "com.flycast.emulator",
+            note = "Sega Dreamcast / Naomi"
+        ),
+        EmulatorPreset(
+            name = "Yaba Sanshiro 2",
+            packageName = "org.devmiyax.yabasanshioro2",
+            note = "Sega Saturn"
+        ),
+        EmulatorPreset(
+            name = "ScummVM",
+            packageName = "org.scummvm.scummvm",
+            note = "Avventure grafiche"
+        )
     )
+
+    fun findPreset(packageName: String): EmulatorPreset? =
+        presets.firstOrNull { it.packageName == packageName }
+
+    fun recommendedRetroArchCore(platform: PlatformItem?): String {
+        val code = platform?.shortCode?.uppercase().orEmpty()
+        val pname = platform?.name?.lowercase().orEmpty()
+        return when {
+            code == "NES" || pname.contains("nes") && !pname.contains("snes") && !pname.contains("super") && !pname.contains("genesis") -> "fceumm_libretro_android.so"
+            code == "SNES" || pname.contains("super nintendo") || pname.contains("snes") -> "snes9x_libretro_android.so"
+            code == "N64" || pname.contains("nintendo 64") -> "mupen64plus_next_gles3_libretro_android.so"
+            code == "GB" || code == "GBC" || pname.contains("game boy") && !pname.contains("advance") -> "gambatte_libretro_android.so"
+            code == "GBA" || pname.contains("game boy advance") -> "mgba_libretro_android.so"
+            code == "NDS" || pname.contains("nintendo ds") -> "melonds_libretro_android.so"
+            code == "3DS" || pname.contains("3ds") -> "citra_libretro_android.so"
+            code == "PS1" || pname.contains("playstation") && !pname.contains("2") && !pname.contains("3") && !pname.contains("psp") && !pname.contains("vita") -> "pcsx_rearmed_libretro_android.so"
+            code == "PSP" || pname.contains("psp") -> "ppsspp_libretro_android.so"
+            code in setOf("SMS", "MD", "SCD", "GG") || pname.contains("master system") || pname.contains("mega drive") || pname.contains("genesis") || pname.contains("sega cd") || pname.contains("game gear") -> "genesis_plus_gx_libretro_android.so"
+            code == "32X" || pname.contains("32x") -> "picodrive_libretro_android.so"
+            code == "SAT" || pname.contains("saturn") -> "yabause_libretro_android.so"
+            code == "DC" || pname.contains("dreamcast") -> "flycast_libretro_android.so"
+            code == "ARC" || code == "NEO" || pname.contains("arcade") || pname.contains("mame") || pname.contains("neo geo") -> "fbneo_libretro_android.so"
+            code == "PCE" || pname.contains("pc engine") -> "mednafen_pce_libretro_android.so"
+            code == "2600" || pname.contains("2600") -> "stella_libretro_android.so"
+            code == "LYNX" || pname.contains("lynx") -> "handy_libretro_android.so"
+            code == "AMIGA" || pname.contains("amiga") -> "puae_libretro_android.so"
+            code == "C64" || pname.contains("64") && pname.contains("commodore") -> "vice_x64_libretro_android.so"
+            code == "DOS" || pname == "dos" -> "dosbox_pure_libretro_android.so"
+            else -> ""
+        }
+    }
 }
