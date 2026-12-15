@@ -83,6 +83,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -276,6 +277,8 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
     var isReorderingPlatforms by remember { mutableStateOf(false) }
     var portraitColumns by remember { mutableStateOf(2) }
     var landscapeColumns by remember { mutableStateOf(4) }
+    val viewPrefs = remember(context) { context.getSharedPreferences("easylauncher_ui_prefs", android.content.Context.MODE_PRIVATE) }
+    var isListView by remember { mutableStateOf(viewPrefs.getBoolean("section_list_view", false)) }
     var editingPlatform by remember { mutableStateOf<PlatformItem?>(null) }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val currentColumns = if (isLandscape) landscapeColumns.coerceIn(4, 8) else portraitColumns.coerceIn(2, 4)
@@ -380,16 +383,24 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
             if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when (ev.nativeKeyEvent.keyCode) {
                 android.view.KeyEvent.KEYCODE_BUTTON_L1 -> {
-                    if (screen !is LauncherScreen.GameDetail) {
+                    if (screen !is LauncherScreen.GameDetail && !(screen is LauncherScreen.Section && isListView)) {
                         if (isLandscape) landscapeColumns = (landscapeColumns + 1).coerceIn(4, 8)
                         else portraitColumns = (portraitColumns + 1).coerceIn(2, 4)
                         true
                     } else false
                 }
                 android.view.KeyEvent.KEYCODE_BUTTON_R1 -> {
-                    if (screen !is LauncherScreen.GameDetail) {
+                    if (screen !is LauncherScreen.GameDetail && !(screen is LauncherScreen.Section && isListView)) {
                         if (isLandscape) landscapeColumns = (landscapeColumns - 1).coerceIn(4, 8)
                         else portraitColumns = (portraitColumns - 1).coerceIn(2, 4)
+                        true
+                    } else false
+                }
+                android.view.KeyEvent.KEYCODE_BUTTON_SELECT -> {
+                    if (screen is LauncherScreen.Section) {
+                        val next = !isListView
+                        isListView = next
+                        viewPrefs.edit().putBoolean("section_list_view", next).apply()
                         true
                     } else false
                 }
@@ -431,7 +442,14 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                 onBack = if (screen !is LauncherScreen.Platforms) ::navigateBack else null,
                 showSearch = screen is LauncherScreen.Section,
                 showNewFavFolder = (screen as? LauncherScreen.Section)?.let { it.isFavorites && it.favFolderId == null } == true,
+                showViewToggle = screen is LauncherScreen.Section,
+                isListView = isListView,
+                onToggleListView = { next ->
+                    isListView = next
+                    viewPrefs.edit().putBoolean("section_list_view", next).apply()
+                },
                 showZoom = screen !is LauncherScreen.GameDetail,
+                zoomEnabled = !(screen is LauncherScreen.Section && isListView),
                 currentColumns = currentColumns,
                 minCols = minCols,
                 maxCols = maxCols,
@@ -499,6 +517,7 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                         section = cur,
                         lib = lib,
                         columns = currentColumns,
+                        isListView = isListView,
                         searchQuery = searchQuery,
                         includeSubfolders = searchIncludeSubfolders,
                         initialScroll = sectionScrollCache[sectionKey] ?: (0 to 0),
@@ -1472,7 +1491,11 @@ private fun EasyTopBar(
     onBack: (() -> Unit)?,
     showSearch: Boolean,
     showNewFavFolder: Boolean,
+    showViewToggle: Boolean,
+    isListView: Boolean,
+    onToggleListView: (Boolean) -> Unit,
     showZoom: Boolean,
+    zoomEnabled: Boolean = true,
     currentColumns: Int,
     minCols: Int,
     maxCols: Int,
@@ -1507,6 +1530,53 @@ private fun EasyTopBar(
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val (clockText, batteryPct) = rememberClockAndBattery()
 
+    val viewModeToggle: @Composable () -> Unit = {
+        if (showViewToggle) {
+            Row(
+                modifier = Modifier
+                    .height(24.dp)
+                    .background(Color(0xFF1A2232).copy(alpha = 0.92f), CircleShape)
+                    .border(1.dp, Color(0xFF334155), CircleShape)
+                    .padding(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .height(20.dp)
+                        .clip(CircleShape)
+                        .background(if (isListView) EasyAccent else Color.Transparent)
+                        .clickable { if (!isListView) onToggleListView(true) }
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Menu,
+                        contentDescription = "Lista",
+                        tint = if (isListView) Color(0xFF0A0D14) else EasyTextSecondary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .height(20.dp)
+                        .clip(CircleShape)
+                        .background(if (!isListView) EasyAccent else Color.Transparent)
+                        .clickable { if (isListView) onToggleListView(false) }
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.GridView,
+                        contentDescription = "Griglia",
+                        tint = if (!isListView) Color(0xFF0A0D14) else EasyTextSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+    }
+
     val zoomControls: @Composable () -> Unit = {
         if (showZoom) {
             val range = (maxCols - minCols).coerceAtLeast(1)
@@ -1518,8 +1588,11 @@ private fun EasyTopBar(
             Row(
                 modifier = Modifier
                     .height(24.dp)
-                    .background(Color(0xFF1A2232).copy(alpha = 0.92f), CircleShape)
-                    .border(1.dp, Color(0xFF334155), CircleShape)
+                    .background(
+                        if (zoomEnabled) Color(0xFF1A2232).copy(alpha = 0.92f) else Color(0xFF0E131D).copy(alpha = 0.85f),
+                        CircleShape
+                    )
+                    .border(1.dp, if (zoomEnabled) Color(0xFF334155) else Color(0xFF1E293B), CircleShape)
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -1527,7 +1600,7 @@ private fun EasyTopBar(
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .clickable {
+                        .clickable(enabled = zoomEnabled) {
                             val next = (currentColumns + 1).coerceIn(minCols, maxCols)
                             if (next != currentColumns) onSetColumns(next)
                         }
@@ -1536,7 +1609,11 @@ private fun EasyTopBar(
                 ) {
                     Text(
                         text = "L1",
-                        color = if (currentColumns < maxCols) EasyAccent else EasyTextSecondary.copy(alpha = 0.5f),
+                        color = when {
+                            !zoomEnabled -> EasyTextSecondary.copy(alpha = 0.28f)
+                            currentColumns < maxCols -> EasyAccent
+                            else -> EasyTextSecondary.copy(alpha = 0.5f)
+                        },
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -1546,7 +1623,8 @@ private fun EasyTopBar(
                     modifier = Modifier
                         .width(trackWidth)
                         .height(22.dp)
-                        .pointerInput(minCols, maxCols, currentColumns) {
+                        .pointerInput(zoomEnabled, minCols, maxCols, currentColumns) {
+                            if (!zoomEnabled) return@pointerInput
                             fun updateFromX(xPx: Float) {
                                 val w = size.width.toFloat().coerceAtLeast(1f)
                                 val frac = (xPx / w).coerceIn(0f, 1f)
@@ -1557,7 +1635,8 @@ private fun EasyTopBar(
                                 updateFromX(offset.x)
                             }
                         }
-                        .pointerInput(minCols, maxCols) {
+                        .pointerInput(zoomEnabled, minCols, maxCols) {
+                            if (!zoomEnabled) return@pointerInput
                             fun updateFromX(xPx: Float) {
                                 val w = size.width.toFloat().coerceAtLeast(1f)
                                 val frac = (xPx / w).coerceIn(0f, 1f)
@@ -1576,27 +1655,27 @@ private fun EasyTopBar(
                             .fillMaxWidth()
                             .height(4.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF334155))
+                            .background(if (zoomEnabled) Color(0xFF334155) else Color(0xFF1E293B))
                     )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(fraction.coerceAtLeast(0.08f))
                             .height(4.dp)
                             .clip(CircleShape)
-                            .background(EasyAccent.copy(alpha = 0.75f))
+                            .background(if (zoomEnabled) EasyAccent.copy(alpha = 0.75f) else Color(0xFF334155))
                     )
                     Box(
                         modifier = Modifier
                             .offset(x = maxThumbOffset * fraction)
                             .size(thumbSize)
                             .clip(CircleShape)
-                            .background(EasyAccent)
-                            .border(1.dp, Color(0xFFFFD8A8), CircleShape),
+                            .background(if (zoomEnabled) EasyAccent else Color(0xFF334155))
+                            .border(1.dp, if (zoomEnabled) Color(0xFFFFD8A8) else Color(0xFF475569), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "$currentColumns",
-                            color = Color(0xFF0A0D14),
+                            color = if (zoomEnabled) Color(0xFF0A0D14) else Color(0xFF94A3B8).copy(alpha = 0.55f),
                             fontSize = 10.sp,
                             lineHeight = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -1615,7 +1694,7 @@ private fun EasyTopBar(
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .clickable {
+                        .clickable(enabled = zoomEnabled) {
                             val next = (currentColumns - 1).coerceIn(minCols, maxCols)
                             if (next != currentColumns) onSetColumns(next)
                         }
@@ -1624,7 +1703,11 @@ private fun EasyTopBar(
                 ) {
                     Text(
                         text = "R1",
-                        color = if (currentColumns > minCols) EasyAccent else EasyTextSecondary.copy(alpha = 0.5f),
+                        color = when {
+                            !zoomEnabled -> EasyTextSecondary.copy(alpha = 0.28f)
+                            currentColumns > minCols -> EasyAccent
+                            else -> EasyTextSecondary.copy(alpha = 0.5f)
+                        },
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -1736,6 +1819,7 @@ private fun EasyTopBar(
                             )
                         }
                     }
+                    viewModeToggle()
                     zoomControls()
                     if (showSearch) {
                         IconButton(onClick = onSearchClick, modifier = Modifier.size(32.dp)) {
@@ -1810,7 +1894,7 @@ private fun EasyTopBar(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = if (showZoom) 4.dp else 8.dp),
+                        .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = if (showZoom || showViewToggle) 4.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -1824,14 +1908,15 @@ private fun EasyTopBar(
                         Icon(Icons.Default.Settings, contentDescription = "Impostazioni", tint = EasyAccent)
                     }
                 }
-                if (showZoom) {
+                if (showZoom || showViewToggle) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
-                        horizontalArrangement = Arrangement.Center,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        viewModeToggle()
                         zoomControls()
                     }
                 }
@@ -3190,6 +3275,7 @@ private fun SectionGridScreen(
     section: LauncherScreen.Section,
     lib: LauncherLibraryState,
     columns: Int,
+    isListView: Boolean = false,
     searchQuery: String,
     includeSubfolders: Boolean,
     initialScroll: Pair<Int, Int> = 0 to 0,
@@ -3291,21 +3377,54 @@ private fun SectionGridScreen(
                 firstVisibleItemScrollOffset = initialScroll.second
             )
         }
+        val listState = remember(section.platformId, section.isFavorites, section.favFolderId) {
+            androidx.compose.foundation.lazy.grid.LazyGridState(
+                firstVisibleItemIndex = initialScroll.first,
+                firstVisibleItemScrollOffset = initialScroll.second
+            )
+        }
         val restoreGameRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+        var prevIsListView by remember(section.platformId, section.isFavorites, section.favFolderId) { mutableStateOf(isListView) }
 
-        LaunchedEffect(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) {
-            onSaveScroll(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
+        LaunchedEffect(isListView) {
+            if (prevIsListView != isListView) {
+                if (isListView) {
+                    val idx = gridState.firstVisibleItemIndex.coerceAtLeast(0)
+                    listState.scrollToItem(idx)
+                    onSaveScroll(idx, 0)
+                } else {
+                    val idx = listState.firstVisibleItemIndex.coerceAtLeast(0)
+                    gridState.scrollToItem(idx)
+                    onSaveScroll(idx, 0)
+                }
+                prevIsListView = isListView
+            }
         }
 
-        LaunchedEffect(restoreGameId, games) {
+        LaunchedEffect(isListView, gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+            if (isListView) {
+                onSaveScroll(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+            } else {
+                onSaveScroll(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset)
+            }
+        }
+
+        LaunchedEffect(restoreGameId, games, isListView) {
             if (restoreGameId != null) {
                 val gIdx = games.indexOfFirst { it.id == restoreGameId }
                 if (gIdx >= 0) {
                     val prefixCount = (if (showFavFolders) lib.favoriteFolders.size else 0) + subPlatforms.size
                     val targetIdx = prefixCount + gIdx
-                    val isVisible = gridState.layoutInfo.visibleItemsInfo.any { it.index == targetIdx }
-                    if (!isVisible) {
-                        gridState.scrollToItem(targetIdx)
+                    if (isListView) {
+                        val isVisible = listState.layoutInfo.visibleItemsInfo.any { it.index == targetIdx }
+                        if (!isVisible) {
+                            listState.scrollToItem(targetIdx)
+                        }
+                    } else {
+                        val isVisible = gridState.layoutInfo.visibleItemsInfo.any { it.index == targetIdx }
+                        if (!isVisible) {
+                            gridState.scrollToItem(targetIdx)
+                        }
                     }
                     delay(40)
                     runCatching { restoreGameRequester.requestFocus() }
@@ -3315,13 +3434,76 @@ private fun SectionGridScreen(
         }
 
         val galleryScope = rememberCoroutineScope()
-        val showScrollTop by remember(gridState) {
+        val showScrollTop by remember(isListView, gridState, listState) {
             androidx.compose.runtime.derivedStateOf {
-                gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 200
+                if (isListView) {
+                    listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 200
+                } else {
+                    gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 200
+                }
             }
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
+            if (isListView) {
+                LazyVerticalGrid(
+                    state = listState,
+                    columns = GridCells.Fixed(if (isLandscape) 2 else 1),
+                    contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 48.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    if (showFavFolders) {
+                        items(lib.favoriteFolders, key = { "ff_l_${it.id}" }) { folder ->
+                            val cnt = lib.games.count { folder.id in it.favoriteFolderIds }
+                            FolderListRow(
+                                name = folder.name,
+                                count = cnt,
+                                accent = Color(folder.colorHex),
+                                iconAsset = folder.iconAsset,
+                                onClick = { onOpenFavFolder(folder) },
+                                onLongClick = { onLongClickFavFolder(folder) }
+                            )
+                        }
+                    }
+                    items(subPlatforms, key = { "sp_l_${it.id}" }) { sp ->
+                        val cnt = remember(lib.platforms, lib.games, sp.id) {
+                            val ids = mutableSetOf(sp.id)
+                            var added = true
+                            while (added) {
+                                added = false
+                                for (p in lib.platforms) {
+                                    if (p.parentId != null && p.parentId in ids && p.id !in ids) {
+                                        ids += p.id
+                                        added = true
+                                    }
+                                }
+                            }
+                            lib.games.count { it.platformId in ids }
+                        }
+                        SectionListRow(
+                            title = sp.name,
+                            subtitle = s.gamesCount(cnt),
+                            badgeText = sp.shortCode.ifEmpty { sp.name.take(3).uppercase() },
+                            badgeColor = Color(sp.badgeColorHex),
+                            iconAsset = sp.iconAsset,
+                            onClick = { onOpenSubplatform(sp) }
+                        )
+                    }
+                    items(games, key = { "g_l_${it.id}" }) { game ->
+                        val directPlat = lib.platforms.firstOrNull { it.id == game.platformId }
+                        val platName = directPlat?.shortCode ?: ""
+                        GameListRow(
+                            game = game,
+                            platBadge = platName,
+                            focusRequester = if (restoreGameId == game.id) restoreGameRequester else null,
+                            onClick = { onOpenGame(game) },
+                            onLongClick = { onLongClickGame(game) }
+                        )
+                    }
+                }
+            } else {
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(columns),
@@ -3382,7 +3564,8 @@ private fun SectionGridScreen(
                 )
             }
         }
-            val layoutInfo = gridState.layoutInfo
+            }
+            val layoutInfo = if (isListView) listState.layoutInfo else gridState.layoutInfo
             val totalItems = layoutInfo.totalItemsCount
             val visibleCount = layoutInfo.visibleItemsInfo.size
             if (totalItems > visibleCount && visibleCount > 0) {
@@ -3410,7 +3593,12 @@ private fun SectionGridScreen(
             }
             if (showScrollTop) {
                 Surface(
-                    onClick = { galleryScope.launch { gridState.animateScrollToItem(0) } },
+                    onClick = {
+                        galleryScope.launch {
+                            if (isListView) listState.animateScrollToItem(0)
+                            else gridState.animateScrollToItem(0)
+                        }
+                    },
                     shape = CircleShape,
                     color = EasySurface.copy(alpha = 0.72f),
                     border = BorderStroke(1.dp, EasyAccent.copy(alpha = 0.65f)),
@@ -3521,6 +3709,248 @@ private fun FolderTileCard(
                     fontSize = countFontSize,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderListRow(
+    name: String,
+    count: Int,
+    accent: Color,
+    iconAsset: String = "",
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
+) {
+    val customBitmap = rememberAssetBitmap(iconAsset)
+    val s = LocalAppStrings.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
+        shape = RoundedCornerShape(10.dp),
+        colors = CardDefaults.cardColors(containerColor = if (isFocused) EasySurfaceVariant else EasySurface),
+        border = BorderStroke(if (isFocused) 2.dp else 1.dp, if (isFocused) EasyAccent else accent.copy(alpha = 0.45f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (customBitmap != null) {
+                Image(
+                    bitmap = customBitmap,
+                    contentDescription = name,
+                    contentScale = ContentScale.Fit,
+                    filterQuality = FilterQuality.High,
+                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp))
+                )
+            } else {
+                Icon(Icons.Default.Folder, contentDescription = null, tint = accent, modifier = Modifier.size(36.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = name,
+                    color = EasyTextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = s.gamesCount(count),
+                    color = EasyTextSecondary,
+                    fontSize = 11.5.sp,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionListRow(
+    title: String,
+    subtitle: String,
+    badgeText: String,
+    badgeColor: Color,
+    iconAsset: String,
+    onClick: () -> Unit
+) {
+    val iconBitmap = rememberAssetBitmap(iconAsset)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            ),
+        shape = RoundedCornerShape(10.dp),
+        colors = CardDefaults.cardColors(containerColor = if (isFocused) EasySurfaceVariant else EasySurface),
+        border = BorderStroke(if (isFocused) 2.dp else 1.dp, if (isFocused) EasyAccent else Color.White.copy(alpha = 0.08f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (iconBitmap != null) Color.Transparent else badgeColor.copy(alpha = 0.22f)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (iconBitmap != null) {
+                    Image(
+                        bitmap = iconBitmap,
+                        contentDescription = title,
+                        contentScale = ContentScale.Fit,
+                        filterQuality = FilterQuality.High,
+                        modifier = Modifier.size(34.dp)
+                    )
+                } else {
+                    Text(badgeText, color = badgeColor, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = EasyTextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    color = EasyTextSecondary,
+                    fontSize = 11.5.sp,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameListRow(
+    game: GameItem,
+    platBadge: String,
+    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    val coverBitmap = rememberFileBitmap(game.coverPath)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val metaLine = remember(platBadge, game.genre, game.releaseYear) {
+        listOf(platBadge, game.genre, game.releaseYear)
+            .filter { it.isNotBlank() }
+            .joinToString(" • ")
+    }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
+        shape = RoundedCornerShape(10.dp),
+        colors = CardDefaults.cardColors(containerColor = if (isFocused) EasySurfaceVariant else EasySurface),
+        border = BorderStroke(
+            width = if (isFocused) 2.dp else 1.dp,
+            color = if (isFocused) EasyAccent else Color.White.copy(alpha = 0.08f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(38.dp)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFF0E1420)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (coverBitmap != null) {
+                    Image(
+                        bitmap = coverBitmap,
+                        contentDescription = game.title,
+                        contentScale = ContentScale.Crop,
+                        filterQuality = FilterQuality.Medium,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Text(
+                        text = platBadge.ifBlank { "ROM" },
+                        color = EasyAccent.copy(alpha = 0.75f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = game.title,
+                    color = EasyTextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (metaLine.isNotBlank()) {
+                    Text(
+                        text = metaLine,
+                        color = EasyTextSecondary,
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (game.playTimeSeconds > 0L) {
+                Text(
+                    text = formatPlayTime(game.playTimeSeconds),
+                    color = EasyTextSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
+            }
+            if (game.isFavorite) {
+                Icon(
+                    imageVector = Icons.Default.Star,
+                    contentDescription = null,
+                    tint = EasyAccent,
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
