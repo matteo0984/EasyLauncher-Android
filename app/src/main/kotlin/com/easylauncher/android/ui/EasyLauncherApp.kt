@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -114,6 +115,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -143,6 +145,9 @@ import com.easylauncher.android.data.AppLanguage
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
@@ -228,6 +233,24 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
     var missingEmulatorInfo by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showPlatformEditor by remember { mutableStateOf(false) }
     var homeLauncherEnabled by remember { mutableStateOf(HomeLauncherHelper.isHomeEnabled(context)) }
+    var activePlaySession by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val session = activePlaySession
+                if (session != null) {
+                    val elapsedSec = (SystemClock.elapsedRealtime() - session.second) / 1000L
+                    if (elapsedSec >= 2L) {
+                        repo.recordGamePlayTime(session.first, elapsedSec)
+                    }
+                    activePlaySession = null
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var isSyncingPlatforms by remember { mutableStateOf(false) }
@@ -520,9 +543,10 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                             onToggleFavorite = { favPickerGameId = game.id },
                             onUpdateDescription = { newDesc -> repo.updateGameDescription(game.id, newDesc) },
                             onLaunch = { discUri ->
-                                repo.recordGameLaunched(game.id)
                                 when (val res = EmulatorLauncher.launchGame(context, game, plat, discUri)) {
                                     is LaunchResult.Launched -> {
+                                        repo.recordGameLaunched(game.id)
+                                        activePlaySession = game.id to SystemClock.elapsedRealtime()
                                         scope.launch {
                                             snackbarHostState.showSnackbar("Avvio con ${res.emulatorName}...")
                                         }
@@ -667,9 +691,10 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
             onLaunch = {
                 gameMenuTarget = null
                 val plat = lib.platforms.firstOrNull { it.id == game.platformId }
-                repo.recordGameLaunched(game.id)
                 when (val res = EmulatorLauncher.launchGame(context, game, plat)) {
                     is LaunchResult.Launched -> {
+                        repo.recordGameLaunched(game.id)
+                        activePlaySession = game.id to SystemClock.elapsedRealtime()
                         scope.launch {
                             snackbarHostState.showSnackbar("Avvio con ${res.emulatorName}...")
                         }
@@ -1077,16 +1102,26 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                         )
                     }
                     if (scrapeStatus.currentTitle.isNotBlank()) {
+                        val isFirstScanMsg = scrapeStatus.currentTitle.startsWith("__FIRST_SCAN_")
+                        val displayStatus = when {
+                            scrapeStatus.currentTitle.startsWith("__FIRST_SCAN_DL__:") ->
+                                s.firstScanDownloading(scrapeStatus.currentTitle.removePrefix("__FIRST_SCAN_DL__:"))
+                            scrapeStatus.currentTitle.startsWith("__FIRST_SCAN_PREP__:") ->
+                                s.firstScanPreparingDb(scrapeStatus.currentTitle.removePrefix("__FIRST_SCAN_PREP__:").toIntOrNull() ?: 0)
+                            scrapeStatus.currentTitle == "__FIRST_SCAN_OPT__" ->
+                                s.firstScanOptimizing
+                            scrapeStatus.currentTitle == "__FIRST_SCAN_READY__" ->
+                                s.firstScanReady
+                            else -> scrapeStatus.currentTitle
+                        }
                         Text(
-                            text = scrapeStatus.currentTitle,
+                            text = displayStatus,
                             color = EasyTextSecondary,
                             fontSize = 12.sp,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (scrapeStatus.currentTitle.startsWith("Prima scansione", ignoreCase = true) ||
-                            scrapeStatus.currentTitle.startsWith("Pacchetto metadati", ignoreCase = true)
-                        ) {
+                        if (isFirstScanMsg) {
                             Text(
                                 text = s.firstScanPackageNote,
                                 color = EasyTextSecondary.copy(alpha = 0.85f),
@@ -3565,6 +3600,13 @@ private fun GameCoverCard(
     }
 }
 
+private fun formatPlayTime(seconds: Long): String {
+    if (seconds <= 0L) return "-"
+    if (seconds < 60L) return "${seconds}s"
+    if (seconds < 3600L) return "${seconds / 60L}m ${(seconds % 60L).toString().padStart(2, '0')}s"
+    return "${seconds / 3600L}h ${((seconds % 3600L) / 60L).toString().padStart(2, '0')}m"
+}
+
 @Composable
 private fun GameDetailScreen(
     game: GameItem,
@@ -3729,6 +3771,7 @@ private fun GameDetailScreen(
                 detailRow(s.yearLabel, game.releaseYear.ifBlank { "-" })
                 detailRow(s.developerLabel, game.developer.ifBlank { "-" })
                 detailRow(s.playsLabel, if (game.playCount > 0) "${game.playCount}" else "-")
+                detailRow(s.playTimeLabel, formatPlayTime(game.playTimeSeconds))
             }
         }
     }
@@ -5245,7 +5288,7 @@ private fun PlatformEditorDialog(
         )
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                "Emulatore (App installata)",
+                s.emulatorInstalledAppLabel,
                 color = if (useRetroArchCore) EasyTextSecondary.copy(alpha = 0.5f) else EasyTextSecondary,
                 fontSize = 12.sp
             )
@@ -5274,7 +5317,7 @@ private fun PlatformEditorDialog(
                     Spacer(Modifier.width(8.dp))
                 }
                 Text(
-                    text = if (useRetroArchCore) "Disabilitato (usa RetroArch sotto)" else emuLabel.ifBlank { "Scegli l'emulatore" },
+                    text = if (useRetroArchCore) s.emulatorDisabledRetroArch else emuLabel.ifBlank { s.chooseEmulatorLabel },
                     color = when {
                         useRetroArchCore -> EasyTextSecondary.copy(alpha = 0.5f)
                         emuLabel.isNotBlank() -> EasyTextPrimary
@@ -5321,7 +5364,7 @@ private fun PlatformEditorDialog(
                     onCheckedChange = toggleRetroArch
                 )
                 Text(
-                    "Usa RetroArch con core",
+                    s.useRetroArchWithCore,
                     color = EasyTextPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium
@@ -5340,10 +5383,10 @@ private fun PlatformEditorDialog(
             ) {
                 Text(
                     text = when {
-                        !useRetroArchCore -> "Spunta sopra per scegliere il core"
+                        !useRetroArchCore -> s.checkAboveForCore
                         matchedCore != null -> matchedCore.label
                         activeCore.isNotBlank() -> activeCore
-                        else -> "Scegli il core RetroArch"
+                        else -> s.chooseRetroArchCore
                     },
                     color = when {
                         !useRetroArchCore -> EasyTextSecondary.copy(alpha = 0.5f)
@@ -5707,13 +5750,13 @@ private fun PlatformEditorDialog(
         AlertDialog(
             onDismissRequest = { showCorePicker = false },
             containerColor = EasySurface,
-            title = { Text("Scegli Core RetroArch", color = EasyTextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text(s.chooseRetroArchCore, color = EasyTextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = coreSearchQuery,
                         onValueChange = { coreSearchQuery = it },
-                        label = { Text("Cerca core o console…") },
+                        label = { Text(s.searchCoreHint) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
