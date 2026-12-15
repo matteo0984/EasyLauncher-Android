@@ -97,6 +97,11 @@ data class FavoriteFolderItem(
     val iconAsset: String = ""
 )
 
+data class DiscEntry(
+    val label: String,
+    val uri: String
+)
+
 data class GameItem(
     val id: Long,
     val platformId: Long,
@@ -109,7 +114,8 @@ data class GameItem(
     val coverPath: String = "",
     val coverColorHex: Long = 0xFF283248,
     val favoriteFolderIds: Set<Long> = emptySet(),
-    val playCount: Int = 0
+    val playCount: Int = 0,
+    val extraDiscs: List<DiscEntry> = emptyList()
 ) {
     val isFavorite: Boolean get() = favoriteFolderIds.isNotEmpty()
 }

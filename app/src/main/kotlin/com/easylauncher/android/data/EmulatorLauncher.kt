@@ -11,7 +11,13 @@ sealed interface LaunchResult {
 }
 
 object EmulatorLauncher {
-    fun launchGame(context: Context, game: GameItem, platform: PlatformItem?): LaunchResult {
+    fun launchGame(
+        context: Context,
+        game: GameItem,
+        platform: PlatformItem?,
+        romUriOverride: String? = null
+    ): LaunchResult {
+        val targetUri = romUriOverride?.takeIf { it.isNotBlank() } ?: game.romUri
         val custom = platform?.emulatorCustomPath?.trim().orEmpty()
         val pkg = when {
             custom.isNotBlank() && !custom.contains("/") && !custom.contains(":") -> custom
@@ -25,9 +31,9 @@ object EmulatorLauncher {
         } ?: return LaunchResult.EmulatorNotInstalled(pkg, game.title)
 
         return try {
-            if (game.romUri.isNotBlank()) {
+            if (targetUri.isNotBlank()) {
                 val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(Uri.parse(game.romUri), "*/*")
+                    setDataAndType(Uri.parse(targetUri), "*/*")
                     setPackage(installedPkg)
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }

@@ -86,6 +86,13 @@ class LauncherRepository(private val context: Context? = null) {
                     val o = gArr.getJSONObject(i)
                     val ffArr = o.optJSONArray("favoriteFolderIds") ?: JSONArray()
                     val ffSet = (0 until ffArr.length()).map { ffArr.getLong(it) }.toSet()
+                    val edArr = o.optJSONArray("extraDiscs") ?: JSONArray()
+                    val extraDiscs = (0 until edArr.length()).mapNotNull { idx ->
+                        val dObj = edArr.optJSONObject(idx) ?: return@mapNotNull null
+                        val lbl = dObj.optString("label", "")
+                        val uri = dObj.optString("uri", "")
+                        if (lbl.isNotBlank() && uri.isNotBlank()) DiscEntry(lbl, uri) else null
+                    }
                     games += GameItem(
                         id = o.getLong("id"),
                         platformId = o.getLong("platformId"),
@@ -98,7 +105,8 @@ class LauncherRepository(private val context: Context? = null) {
                         coverPath = o.optString("coverPath", ""),
                         coverColorHex = o.optLong("coverColorHex", 0xFF283248),
                         favoriteFolderIds = ffSet,
-                        playCount = o.optInt("playCount", 0)
+                        playCount = o.optInt("playCount", 0),
+                        extraDiscs = extraDiscs
                     )
                 }
                 val akObj = root.optJSONObject("apiKeys")
@@ -193,6 +201,16 @@ class LauncherRepository(private val context: Context? = null) {
                         put("coverColorHex", g.coverColorHex)
                         put("favoriteFolderIds", JSONArray(g.favoriteFolderIds.toList()))
                         put("playCount", g.playCount)
+                        if (g.extraDiscs.isNotEmpty()) {
+                            put("extraDiscs", JSONArray().apply {
+                                g.extraDiscs.forEach { d ->
+                                    put(JSONObject().apply {
+                                        put("label", d.label)
+                                        put("uri", d.uri)
+                                    })
+                                }
+                            })
+                        }
                     }
                 )
             }
@@ -661,7 +679,9 @@ class LauncherRepository(private val context: Context? = null) {
         for (d in validDiscovered) {
             val uriStr = d.uri.toString()
             val targetId = targetPlatformFor(d.relativeFolderPath)
-            val existingIdx = newGames.indexOfFirst { it.platformId in familyIds && it.romUri == uriStr }
+            val existingIdx = newGames.indexOfFirst {
+                it.platformId in familyIds && (it.romUri == uriStr || it.extraDiscs.any { disc -> disc.uri == uriStr })
+            }
             if (existingIdx >= 0) {
                 if (newGames[existingIdx].platformId != targetId) {
                     newGames[existingIdx] = newGames[existingIdx].copy(platformId = targetId)
@@ -703,7 +723,51 @@ class LauncherRepository(private val context: Context? = null) {
             }
         }
 
-        return Triple(cur.copy(platforms = newPlatforms, games = newGames), addedCount, removedCount)
+        val groupedGames = groupMultiDiscInFamily(newGames, familyIds)
+        return Triple(cur.copy(platforms = newPlatforms, games = groupedGames), addedCount, removedCount)
+    }
+
+    private fun groupMultiDiscInFamily(games: List<GameItem>, familyIds: Set<Long>): List<GameItem> {
+        val discRegex = Regex(
+            """\s*[\(\[]?\s*(?:disc|disk|cd|side)\s*([0-9]+|[a-z])\s*[\)\]]?""",
+            RegexOption.IGNORE_CASE
+        )
+        data class DiscCandidate(val sortKey: String, val label: String, val game: GameItem)
+        val groups = linkedMapOf<Pair<String, String>, MutableList<DiscCandidate>>()
+        for (g in games) {
+            if (g.platformId !in familyIds || g.romUri.isBlank()) continue
+            val decoded = runCatching { Uri.decode(g.romUri) }.getOrDefault(g.romUri)
+            val fileName = decoded.substringBefore('?').substringAfterLast('/')
+            val parent = decoded.substringBeforeLast('/', "")
+            val stem = fileName.substringBeforeLast('.')
+            val m = discRegex.find(stem) ?: continue
+            val tag = m.groupValues[1].trim().uppercase()
+            val baseStem = discRegex.replace(stem, "").trim(' ', '-', '_')
+            if (baseStem.isBlank()) continue
+            val sortKey = if (tag.all { it.isDigit() }) "0_${tag.padStart(4, '0')}" else "1_$tag"
+            groups.getOrPut(parent.lowercase() to baseStem.lowercase()) { mutableListOf() }
+                .add(DiscCandidate(sortKey, "Disc $tag", g))
+        }
+        if (groups.values.none { it.size >= 2 }) return games
+
+        val primaryDiscs = mutableMapOf<Long, List<DiscEntry>>()
+        val toRemoveIds = mutableSetOf<Long>()
+        for (items in groups.values) {
+            if (items.size < 2) continue
+            items.sortBy { it.sortKey }
+            val primary = items.first().game
+            primaryDiscs[primary.id] = items.map { DiscEntry(it.label, it.game.romUri) }
+            items.drop(1).forEach { toRemoveIds += it.game.id }
+        }
+        if (toRemoveIds.isEmpty()) return games
+
+        return games.mapNotNull { g ->
+            when {
+                g.id in toRemoveIds -> null
+                g.id in primaryDiscs -> g.copy(extraDiscs = primaryDiscs.getValue(g.id))
+                else -> g
+            }
+        }
     }
 
     fun syncAllPlatformRoms(ctx: Context): List<PlatformSyncResult> {
