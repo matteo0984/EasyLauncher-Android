@@ -542,6 +542,7 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                             language = lib.language,
                             onToggleFavorite = { favPickerGameId = game.id },
                             onUpdateDescription = { newDesc -> repo.updateGameDescription(game.id, newDesc) },
+                            onResetStats = { repo.resetGamePlayStats(game.id) },
                             onLaunch = { discUri ->
                                 when (val res = EmulatorLauncher.launchGame(context, game, plat, discUri)) {
                                     is LaunchResult.Launched -> {
@@ -3614,11 +3615,13 @@ private fun GameDetailScreen(
     language: AppLanguage = AppLanguage.EN,
     onToggleFavorite: () -> Unit,
     onUpdateDescription: (String) -> Unit = {},
+    onResetStats: () -> Unit = {},
     onLaunch: (String?) -> Unit
 ) {
     val s = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     var isTranslating by remember(game.id) { mutableStateOf(false) }
+    var showResetConfirm by remember(game.id) { mutableStateOf(false) }
     var selectedDiscIdx by remember(game.id) { mutableStateOf(0) }
     val selectedDiscUri = game.extraDiscs.getOrNull(selectedDiscIdx)?.uri
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -3772,8 +3775,57 @@ private fun GameDetailScreen(
                 detailRow(s.developerLabel, game.developer.ifBlank { "-" })
                 detailRow(s.playsLabel, if (game.playCount > 0) "${game.playCount}" else "-")
                 detailRow(s.playTimeLabel, formatPlayTime(game.playTimeSeconds))
+                val hasStats = game.playCount > 0 || game.playTimeSeconds > 0L
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    OutlinedButton(
+                        onClick = { showResetConfirm = true },
+                        enabled = hasStats,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (hasStats) EasyAccent.copy(alpha = 0.65f) else EasyTextSecondary.copy(alpha = 0.2f)
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        modifier = Modifier.height(28.dp)
+                    ) {
+                        Text(
+                            s.resetStatsBtn,
+                            color = if (hasStats) EasyAccent else EasyTextSecondary.copy(alpha = 0.45f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
         }
+    }
+
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            containerColor = EasySurface,
+            title = { Text(s.resetStatsTitle, color = EasyTextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text(s.resetStatsMsg(game.title), color = EasyTextSecondary, fontSize = 14.sp) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showResetConfirm = false
+                        onResetStats()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = EasyAccent, contentColor = EasyBg)
+                ) {
+                    Text(s.resetStatsBtn, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text(s.cancel, color = EasyTextSecondary)
+                }
+            }
+        )
     }
 
     val descriptionCard: @Composable () -> Unit = {
