@@ -2613,16 +2613,47 @@ private fun ScrapeCoversDialog(
             }
         },
         confirmButton = {
+            var showClearConfirm by remember { mutableStateOf(false) }
+            if (showClearConfirm) {
+                AlertDialog(
+                    onDismissRequest = { showClearConfirm = false },
+                    containerColor = EasySurface,
+                    title = { Text(s.clearMetaConfirmTitle, color = EasyTextPrimary, fontWeight = FontWeight.Bold) },
+                    text = { Text(s.clearMetaConfirmMsg(selectedPlatformIds.size), color = EasyTextSecondary, fontSize = 14.sp) },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                showClearConfirm = false
+                                onStartScrape(selectedPlatformIds, true, true)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = EasyAccent, contentColor = EasyBg)
+                        ) {
+                            Text(s.startDownload, fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showClearConfirm = false }) {
+                            Text(s.cancel, color = EasyTextSecondary)
+                        }
+                    }
+                )
+            }
             Button(
-                onClick = { onStartScrape(selectedPlatformIds, !onlyMissing || clearBeforeScan, clearBeforeScan) },
+                onClick = {
+                    if (clearBeforeScan) {
+                        showClearConfirm = true
+                    } else {
+                        onStartScrape(selectedPlatformIds, !onlyMissing, false)
+                    }
+                },
                 enabled = games.isNotEmpty() && selectedPlatformIds.isNotEmpty()
             ) {
-                Text("Scarica")
+                Text(s.startDownload)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Annulla", color = EasyTextSecondary)
+                Text(s.cancel, color = EasyTextSecondary)
             }
         }
     )

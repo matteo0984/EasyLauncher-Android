@@ -147,7 +147,9 @@ data class AppStrings(
     val firstScanReady: String,
     val resetStatsBtn: String,
     val resetStatsTitle: String,
-    val resetStatsMsg: (String) -> String
+    val resetStatsMsg: (String) -> String,
+    val clearMetaConfirmTitle: String,
+    val clearMetaConfirmMsg: (Int) -> String
 )
 
 private val stringsEn = AppStrings(
@@ -290,6 +292,8 @@ private val stringsEn = AppStrings(
     resetStatsBtn = "Reset",
     resetStatsTitle = "Reset plays & play time",
     resetStatsMsg = { title -> "Reset play count and play time for \"$title\"?" },
+    clearMetaConfirmTitle = "Clear metadata before downloading?",
+    clearMetaConfirmMsg = { count -> "All existing metadata and covers for the $count selected platform(s) will be deleted before starting the download. Continue?" },
     selectPlatformsToScrape = "Select platforms to scan:",
     selectAll = "Select all",
     selectNone = "None",
@@ -437,6 +441,8 @@ private val stringsIt = AppStrings(
     resetStatsBtn = "Reset",
     resetStatsTitle = "Azzera partite e tempo di gioco",
     resetStatsMsg = { title -> "Vuoi azzerare le partite e il tempo di gioco per \"$title\"?" },
+    clearMetaConfirmTitle = "Cancellare i metadati prima di scaricare?",
+    clearMetaConfirmMsg = { count -> "Tutti i metadati e le copertine delle $count piattaforme selezionate verranno cancellati prima di avviare il download. Vuoi continuare?" },
     selectPlatformsToScrape = "Seleziona le piattaforme da scansionare:",
     selectAll = "Tutte",
     selectNone = "Nessuna",
@@ -584,6 +590,8 @@ private val stringsFr = AppStrings(
     resetStatsBtn = "Reset",
     resetStatsTitle = "Réinitialiser parties et temps de jeu",
     resetStatsMsg = { title -> "Réinitialiser les parties et le temps de jeu pour « $title » ?" },
+    clearMetaConfirmTitle = "Effacer les métadonnées avant le téléchargement ?",
+    clearMetaConfirmMsg = { count -> "Toutes les métadonnées et jaquettes des $count plateformes sélectionnées seront supprimées avant de lancer le téléchargement. Continuer ?" },
     selectPlatformsToScrape = "Sélectionnez les plateformes à scanner :",
     selectAll = "Toutes",
     selectNone = "Aucune",
@@ -731,6 +739,8 @@ private val stringsEs = AppStrings(
     resetStatsBtn = "Reset",
     resetStatsTitle = "Restablecer partidas y tiempo de juego",
     resetStatsMsg = { title -> "¿Restablecer partidas y tiempo de juego de \"$title\"?" },
+    clearMetaConfirmTitle = "¿Borrar metadatos antes de descargar?",
+    clearMetaConfirmMsg = { count -> "Se eliminarán todos los metadatos y carátulas de las $count plataformas seleccionadas antes de iniciar la descarga. ¿Continuar?" },
     selectPlatformsToScrape = "Selecciona las plataformas a escanear:",
     selectAll = "Todas",
     selectNone = "Ninguna",
@@ -878,6 +888,8 @@ private val stringsDe = AppStrings(
     resetStatsBtn = "Reset",
     resetStatsTitle = "Starts & Spielzeit zurücksetzen",
     resetStatsMsg = { title -> "Starts und Spielzeit für „$title“ wirklich zurücksetzen?" },
+    clearMetaConfirmTitle = "Metadaten vor dem Download löschen?",
+    clearMetaConfirmMsg = { count -> "Alle vorhandenen Metadaten und Cover der $count ausgewählten Plattform(en) werden vor dem Download gelöscht. Fortfahren?" },
     selectPlatformsToScrape = "Plattformen zum Scannen wählen:",
     selectAll = "Alle",
     selectNone = "Keine",
