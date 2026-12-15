@@ -25,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -515,9 +516,9 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                             language = lib.language,
                             onToggleFavorite = { favPickerGameId = game.id },
                             onUpdateDescription = { newDesc -> repo.updateGameDescription(game.id, newDesc) },
-                            onLaunch = {
+                            onLaunch = { discUri ->
                                 repo.recordGameLaunched(game.id)
-                                when (val res = EmulatorLauncher.launchGame(context, game, plat)) {
+                                when (val res = EmulatorLauncher.launchGame(context, game, plat, discUri)) {
                                     is LaunchResult.Launched -> {
                                         scope.launch {
                                             snackbarHostState.showSnackbar("Avvio con ${res.emulatorName}...")
@@ -3509,11 +3510,13 @@ private fun GameDetailScreen(
     language: AppLanguage = AppLanguage.EN,
     onToggleFavorite: () -> Unit,
     onUpdateDescription: (String) -> Unit = {},
-    onLaunch: () -> Unit
+    onLaunch: (String?) -> Unit
 ) {
     val s = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     var isTranslating by remember(game.id) { mutableStateOf(false) }
+    var selectedDiscIdx by remember(game.id) { mutableStateOf(0) }
+    val selectedDiscUri = game.extraDiscs.getOrNull(selectedDiscIdx)?.uri
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val detailCover = rememberFileBitmap(game.coverPath)
     val detailRatio = platformCoverAspectRatio(platform)
@@ -3569,10 +3572,40 @@ private fun GameDetailScreen(
         }
     }
 
+    val discSelector: @Composable () -> Unit = {
+        if (game.extraDiscs.size > 1) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                game.extraDiscs.forEachIndexed { idx, disc ->
+                    val selected = idx == selectedDiscIdx
+                    OutlinedButton(
+                        onClick = { selectedDiscIdx = idx },
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (selected) EasyAccent.copy(alpha = 0.20f) else EasySurface,
+                            contentColor = if (selected) EasyAccent else EasyTextPrimary
+                        ),
+                        border = BorderStroke(
+                            if (selected) 1.5.dp else 1.dp,
+                            if (selected) EasyAccent else Color.White.copy(alpha = 0.2f)
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Text(disc.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+
     val actionButtons: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
-                onClick = onLaunch,
+                onClick = { onLaunch(selectedDiscUri) },
                 colors = ButtonDefaults.buttonColors(containerColor = EasyAccent, contentColor = EasyBg),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.weight(1f).height(46.dp)
@@ -3734,7 +3767,7 @@ private fun GameDetailScreen(
                 ) {
                     coverBox(Modifier.fillMaxWidth())
                     Button(
-                        onClick = onLaunch,
+                        onClick = { onLaunch(selectedDiscUri) },
                         colors = ButtonDefaults.buttonColors(containerColor = EasyAccent, contentColor = EasyBg),
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
@@ -3778,6 +3811,7 @@ private fun GameDetailScreen(
                         }
                     }
                     detailsCard()
+                    discSelector()
                 }
             }
             descriptionCard()
@@ -3790,6 +3824,7 @@ private fun GameDetailScreen(
                 coverBox(Modifier.width(132.dp))
                 titleHeader(Modifier.weight(1f))
             }
+            discSelector()
             actionButtons()
             detailsCard()
             descriptionCard()
