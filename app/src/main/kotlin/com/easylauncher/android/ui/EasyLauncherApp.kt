@@ -4897,6 +4897,7 @@ private fun PlatformEditorDialog(
     var scanSubfolders by remember { mutableStateOf(initial?.scanSubfolders ?: true) }
     var keepFolderStructure by remember { mutableStateOf(initial?.keepFolderStructure ?: false) }
     var emulatorPackage by remember { mutableStateOf(initial?.emulatorPackage ?: "") }
+    var emulatorCustomPath by remember { mutableStateOf(initial?.emulatorCustomPath ?: "") }
     var showIconPicker by remember { mutableStateOf(false) }
     var showAppPicker by remember { mutableStateOf(false) }
     var appSearchQuery by remember { mutableStateOf("") }
@@ -5011,6 +5012,32 @@ private fun PlatformEditorDialog(
                     Icons.Default.ArrowDropDown,
                     contentDescription = null,
                     tint = EasyTextSecondary
+                )
+            }
+            val matchedPreset = KnownEmulators.findPreset(emulatorPackage)
+            if (emulatorPackage.startsWith("com.retroarch")) {
+                val recCore = KnownEmulators.recommendedRetroArchCore(
+                    PlatformItem(id = 0, name = name, shortCode = shortCode)
+                )
+                OutlinedTextField(
+                    value = emulatorCustomPath,
+                    onValueChange = { emulatorCustomPath = it },
+                    label = { Text("Core RetroArch (opzionale)") },
+                    placeholder = { Text(recCore.ifBlank { "es. mgba_libretro_android.so" }) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else if (matchedPreset != null) {
+                Text(
+                    "Preset: ${matchedPreset.name} (${matchedPreset.note})",
+                    color = EasyTextSecondary,
+                    fontSize = 11.sp
+                )
+            } else if (emulatorPackage.isNotBlank()) {
+                Text(
+                    "App personalizzata ($emulatorPackage) • avvio diretto con URI",
+                    color = EasyTextSecondary,
+                    fontSize = 11.sp
                 )
             }
         }
@@ -5208,6 +5235,32 @@ private fun PlatformEditorDialog(
                     tint = EasyTextSecondary
                 )
             }
+            val matchedPreset = KnownEmulators.findPreset(emulatorPackage)
+            if (emulatorPackage.startsWith("com.retroarch")) {
+                val recCore = KnownEmulators.recommendedRetroArchCore(
+                    PlatformItem(id = 0, name = name, shortCode = shortCode)
+                )
+                OutlinedTextField(
+                    value = emulatorCustomPath,
+                    onValueChange = { emulatorCustomPath = it },
+                    label = { Text("Core RetroArch (opzionale)") },
+                    placeholder = { Text(recCore.ifBlank { "es. mgba_libretro_android.so" }) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else if (matchedPreset != null) {
+                Text(
+                    "Preset: ${matchedPreset.name} (${matchedPreset.note})",
+                    color = EasyTextSecondary,
+                    fontSize = 11.sp
+                )
+            } else if (emulatorPackage.isNotBlank()) {
+                Text(
+                    "App personalizzata ($emulatorPackage) • avvio diretto con URI",
+                    color = EasyTextSecondary,
+                    fontSize = 11.sp
+                )
+            }
         }
     }
 
@@ -5225,7 +5278,7 @@ private fun PlatformEditorDialog(
             romTreeUri,
             romFolderLabel,
             emulatorPackage,
-            "",
+            emulatorCustomPath.trim(),
             scanSubfolders,
             scanSubfolders && keepFolderStructure
         )
