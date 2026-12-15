@@ -949,6 +949,16 @@ class LauncherRepository(private val context: Context? = null) {
         }
     }
 
+    fun resetGamePlayStats(gameId: Long) {
+        updateAndPersist { cur ->
+            cur.copy(
+                games = cur.games.map { g ->
+                    if (g.id == gameId) g.copy(playCount = 0, playTimeSeconds = 0L) else g
+                }
+            )
+        }
+    }
+
     fun importRomsFromTreeUri(ctx: Context, treeUri: Uri): Int {
         val discovered = collectFilesFromTree(ctx, treeUri)
         if (discovered.isEmpty()) return 0
