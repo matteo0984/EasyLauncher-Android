@@ -4953,6 +4953,8 @@ private fun PlatformEditorDialog(
     var showIconPicker by remember { mutableStateOf(false) }
     var showAppPicker by remember { mutableStateOf(false) }
     var appSearchQuery by remember { mutableStateOf("") }
+    var showCorePicker by remember { mutableStateOf(false) }
+    var coreSearchQuery by remember { mutableStateOf("") }
     var installedApps by remember { mutableStateOf(cachedInstalledApps ?: emptyList()) }
     LaunchedEffect(context) {
         if (cachedInstalledApps == null) {
@@ -5064,32 +5066,6 @@ private fun PlatformEditorDialog(
                     Icons.Default.ArrowDropDown,
                     contentDescription = null,
                     tint = EasyTextSecondary
-                )
-            }
-            val matchedPreset = KnownEmulators.findPreset(emulatorPackage)
-            if (emulatorPackage.startsWith("com.retroarch")) {
-                val recCore = KnownEmulators.recommendedRetroArchCore(
-                    PlatformItem(id = 0, name = name, shortCode = shortCode)
-                )
-                OutlinedTextField(
-                    value = emulatorCustomPath,
-                    onValueChange = { emulatorCustomPath = it },
-                    label = { Text("Core RetroArch (opzionale)") },
-                    placeholder = { Text(recCore.ifBlank { "es. mgba_libretro_android.so" }) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else if (matchedPreset != null) {
-                Text(
-                    "Preset: ${matchedPreset.name} (${matchedPreset.note})",
-                    color = EasyTextSecondary,
-                    fontSize = 11.sp
-                )
-            } else if (emulatorPackage.isNotBlank()) {
-                Text(
-                    "App personalizzata ($emulatorPackage) • avvio diretto con URI",
-                    color = EasyTextSecondary,
-                    fontSize = 11.sp
                 )
             }
         }
@@ -5253,8 +5229,16 @@ private fun PlatformEditorDialog(
     }
 
     val emulatorSection: @Composable () -> Unit = {
+        val useRetroArchCore = emulatorPackage.startsWith("com.retroarch")
+        val recCore = KnownEmulators.recommendedRetroArchCore(
+            PlatformItem(id = 0, name = name, shortCode = shortCode)
+        )
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Emulatore (App installata)", color = EasyTextSecondary, fontSize = 12.sp)
+            Text(
+                "Emulatore (App installata)",
+                color = if (useRetroArchCore) EasyTextSecondary.copy(alpha = 0.5f) else EasyTextSecondary,
+                fontSize = 12.sp
+            )
             val matchedApp = installedApps.firstOrNull { it.packageName == emulatorPackage }
             val emuLabel = matchedApp?.label
                 ?: KnownEmulators.presets.firstOrNull { it.packageName == emulatorPackage }?.name
@@ -5264,9 +5248,14 @@ private fun PlatformEditorDialog(
                     appSearchQuery = ""
                     showAppPicker = true
                 },
+                enabled = !useRetroArchCore,
+                border = BorderStroke(
+                    1.dp,
+                    if (useRetroArchCore) EasyTextSecondary.copy(alpha = 0.15f) else EasyTextSecondary.copy(alpha = 0.45f)
+                ),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                if (matchedApp?.icon != null) {
+                if (!useRetroArchCore && matchedApp?.icon != null) {
                     Image(
                         bitmap = matchedApp.icon,
                         contentDescription = null,
@@ -5275,8 +5264,12 @@ private fun PlatformEditorDialog(
                     Spacer(Modifier.width(8.dp))
                 }
                 Text(
-                    text = emuLabel.ifBlank { "Scegli l'emulatore" },
-                    color = if (emuLabel.isNotBlank()) EasyTextPrimary else EasyTextSecondary,
+                    text = if (useRetroArchCore) "Disabilitato (usa RetroArch sotto)" else emuLabel.ifBlank { "Scegli l'emulatore" },
+                    color = when {
+                        useRetroArchCore -> EasyTextSecondary.copy(alpha = 0.5f)
+                        emuLabel.isNotBlank() -> EasyTextPrimary
+                        else -> EasyTextSecondary
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -5284,33 +5277,77 @@ private fun PlatformEditorDialog(
                 Icon(
                     Icons.Default.ArrowDropDown,
                     contentDescription = null,
-                    tint = EasyTextSecondary
+                    tint = if (useRetroArchCore) EasyTextSecondary.copy(alpha = 0.4f) else EasyTextSecondary
                 )
             }
-            val matchedPreset = KnownEmulators.findPreset(emulatorPackage)
-            if (emulatorPackage.startsWith("com.retroarch")) {
-                val recCore = KnownEmulators.recommendedRetroArchCore(
-                    PlatformItem(id = 0, name = name, shortCode = shortCode)
+
+            val toggleRetroArch: (Boolean) -> Unit = { checked ->
+                if (checked) {
+                    if (!emulatorPackage.startsWith("com.retroarch")) {
+                        emulatorPackage = "com.retroarch.aarch64"
+                    }
+                    if (emulatorCustomPath.isBlank() && recCore.isNotBlank()) {
+                        emulatorCustomPath = recCore
+                    }
+                } else {
+                    if (emulatorPackage.startsWith("com.retroarch")) {
+                        emulatorPackage = ""
+                    }
+                    emulatorCustomPath = ""
+                }
+            }
+
+            Spacer(Modifier.height(4.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { toggleRetroArch(!useRetroArchCore) }
+                    .padding(vertical = 2.dp)
+            ) {
+                Checkbox(
+                    checked = useRetroArchCore,
+                    onCheckedChange = toggleRetroArch
                 )
-                OutlinedTextField(
-                    value = emulatorCustomPath,
-                    onValueChange = { emulatorCustomPath = it },
-                    label = { Text("Core RetroArch (opzionale)") },
-                    placeholder = { Text(recCore.ifBlank { "es. mgba_libretro_android.so" }) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else if (matchedPreset != null) {
                 Text(
-                    "Preset: ${matchedPreset.name} (${matchedPreset.note})",
-                    color = EasyTextSecondary,
-                    fontSize = 11.sp
+                    "Usa RetroArch con core",
+                    color = EasyTextPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
                 )
-            } else if (emulatorPackage.isNotBlank()) {
+            }
+
+            val activeCore = emulatorCustomPath.ifBlank { if (useRetroArchCore) recCore else "" }
+            val matchedCore = KnownEmulators.retroArchCores.firstOrNull { it.coreFile == activeCore }
+            OutlinedButton(
+                onClick = {
+                    coreSearchQuery = ""
+                    showCorePicker = true
+                },
+                enabled = useRetroArchCore,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Text(
-                    "App personalizzata ($emulatorPackage) • avvio diretto con URI",
-                    color = EasyTextSecondary,
-                    fontSize = 11.sp
+                    text = when {
+                        !useRetroArchCore -> "Spunta sopra per scegliere il core"
+                        matchedCore != null -> matchedCore.label
+                        activeCore.isNotBlank() -> activeCore
+                        else -> "Scegli il core RetroArch"
+                    },
+                    color = when {
+                        !useRetroArchCore -> EasyTextSecondary.copy(alpha = 0.5f)
+                        activeCore.isNotBlank() -> EasyTextPrimary
+                        else -> EasyTextSecondary
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    Icons.Default.ArrowDropDown,
+                    contentDescription = null,
+                    tint = if (useRetroArchCore) EasyTextSecondary else EasyTextSecondary.copy(alpha = 0.4f)
                 )
             }
         }
@@ -5536,6 +5573,14 @@ private fun PlatformEditorDialog(
                                     iconAsset = preset.iconAsset
                                     badgeColorHex = preset.badgeColorHex
                                     extensionsText = preset.romExtensions.joinToString(", ") { ".$it" }
+                                    emulatorPackage = preset.emulatorPackage
+                                    emulatorCustomPath = if (preset.emulatorPackage.startsWith("com.retroarch")) {
+                                        KnownEmulators.recommendedRetroArchCore(
+                                            PlatformItem(id = 0, name = preset.name, shortCode = preset.shortCode)
+                                        )
+                                    } else {
+                                        ""
+                                    }
                                     showPresetPicker = false
                                 }
                                 .padding(10.dp),
@@ -5600,6 +5645,15 @@ private fun PlatformEditorDialog(
                                     .background(EasySurfaceVariant)
                                     .clickable {
                                         emulatorPackage = appInfo.packageName
+                                        if (appInfo.packageName.startsWith("com.retroarch")) {
+                                            if (emulatorCustomPath.isBlank()) {
+                                                emulatorCustomPath = KnownEmulators.recommendedRetroArchCore(
+                                                    PlatformItem(id = 0, name = name, shortCode = shortCode)
+                                                )
+                                            }
+                                        } else {
+                                            emulatorCustomPath = ""
+                                        }
                                         showAppPicker = false
                                     }
                                     .padding(10.dp),
@@ -5620,6 +5674,69 @@ private fun PlatformEditorDialog(
             },
             confirmButton = {
                 TextButton(onClick = { showAppPicker = false }) {
+                    Text("Chiudi", color = EasyTextSecondary)
+                }
+            }
+        )
+    }
+
+    if (showCorePicker) {
+        val baseCores = remember(shortCode, isPresetMode, initial) {
+            val isCustom = !isPresetMode && initial == null
+            KnownEmulators.coresForPlatform(shortCode, isCustom = isCustom)
+        }
+        val filteredCores = remember(coreSearchQuery, baseCores) {
+            val q = coreSearchQuery.trim()
+            if (q.isEmpty()) baseCores
+            else baseCores.filter {
+                it.label.contains(q, ignoreCase = true) ||
+                    it.coreFile.contains(q, ignoreCase = true) ||
+                    it.systems.contains(q, ignoreCase = true)
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { showCorePicker = false },
+            containerColor = EasySurface,
+            title = { Text("Scegli Core RetroArch", color = EasyTextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = coreSearchQuery,
+                        onValueChange = { coreSearchQuery = it },
+                        label = { Text("Cerca core o console…") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(320.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(filteredCores, key = { it.coreFile }) { core ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(EasySurfaceVariant)
+                                    .clickable {
+                                        emulatorCustomPath = core.coreFile
+                                        showCorePicker = false
+                                    }
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(core.label, color = EasyTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    Text("${core.systems} • ${core.coreFile}", color = EasyTextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCorePicker = false }) {
                     Text("Chiudi", color = EasyTextSecondary)
                 }
             }
