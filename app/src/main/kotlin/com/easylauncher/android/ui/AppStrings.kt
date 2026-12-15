@@ -131,7 +131,8 @@ data class AppStrings(
     val homeLauncherEnabledSub: String,
     val homeLauncherDisabledSub: String,
     val androidSettingsTitle: String,
-    val androidSettingsSub: String
+    val androidSettingsSub: String,
+    val firstScanPackageNote: String
 )
 
 private val stringsEn = AppStrings(
@@ -258,6 +259,7 @@ private val stringsEn = AppStrings(
     homeLauncherDisabledSub = "Off • use EasyLauncher as Android Home",
     androidSettingsTitle = "Android Settings",
     androidSettingsSub = "Wi-Fi, Bluetooth, Display, Apps",
+    firstScanPackageNote = "Only on the first scan, complete metadata packages are downloaded and prepared before starting (this may take a bit longer).",
     selectPlatformsToScrape = "Select platforms to scan:",
     selectAll = "Select all",
     selectNone = "None",
@@ -389,6 +391,7 @@ private val stringsIt = AppStrings(
     homeLauncherDisabledSub = "Disattivo • usa EasyLauncher come Home Android",
     androidSettingsTitle = "Impostazioni Android",
     androidSettingsSub = "Wi-Fi, Bluetooth, Schermo, App",
+    firstScanPackageNote = "Solo alla prima scansione vengono scaricati e preparati i pacchetti metadati completi prima di iniziare (potrebbe volerci un po' più di tempo).",
     selectPlatformsToScrape = "Seleziona le piattaforme da scansionare:",
     selectAll = "Tutte",
     selectNone = "Nessuna",
@@ -520,6 +523,7 @@ private val stringsFr = AppStrings(
     homeLauncherDisabledSub = "Inactif • utiliser EasyLauncher comme accueil Android",
     androidSettingsTitle = "Paramètres Android",
     androidSettingsSub = "Wi-Fi, Bluetooth, Écran, Applications",
+    firstScanPackageNote = "Uniquement lors du premier scan, les paquets de métadonnées complets sont téléchargés et préparés avant de démarrer (cela peut prendre un peu plus de temps).",
     selectPlatformsToScrape = "Sélectionnez les plateformes à scanner :",
     selectAll = "Toutes",
     selectNone = "Aucune",
@@ -651,6 +655,7 @@ private val stringsEs = AppStrings(
     homeLauncherDisabledSub = "Desactivado • usar EasyLauncher como inicio Android",
     androidSettingsTitle = "Ajustes de Android",
     androidSettingsSub = "Wi-Fi, Bluetooth, Pantalla, Aplicaciones",
+    firstScanPackageNote = "Solo en el primer escaneo se descargan y preparan los paquetes completos de metadatos antes de empezar (puede tardar un poco más).",
     selectPlatformsToScrape = "Selecciona las plataformas a escanear:",
     selectAll = "Todas",
     selectNone = "Ninguna",
@@ -782,6 +787,7 @@ private val stringsDe = AppStrings(
     homeLauncherDisabledSub = "Aus • EasyLauncher als Android-Startbildschirm",
     androidSettingsTitle = "Android-Einstellungen",
     androidSettingsSub = "WLAN, Bluetooth, Display, Apps",
+    firstScanPackageNote = "Nur beim ersten Scan werden vollständige Metadatenpakete vorab heruntergeladen und vorbereitet (dies kann etwas länger dauern).",
     selectPlatformsToScrape = "Plattformen zum Scannen wählen:",
     selectAll = "Alle",
     selectNone = "Keine",

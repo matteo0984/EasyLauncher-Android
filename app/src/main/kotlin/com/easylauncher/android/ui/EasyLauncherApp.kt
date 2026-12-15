@@ -1081,9 +1081,19 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                             text = scrapeStatus.currentTitle,
                             color = EasyTextSecondary,
                             fontSize = 12.sp,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (scrapeStatus.currentTitle.startsWith("Prima scansione", ignoreCase = true) ||
+                            scrapeStatus.currentTitle.startsWith("Pacchetto metadati", ignoreCase = true)
+                        ) {
+                            Text(
+                                text = s.firstScanPackageNote,
+                                color = EasyTextSecondary.copy(alpha = 0.85f),
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp
+                            )
+                        }
                     }
                 }
             },
