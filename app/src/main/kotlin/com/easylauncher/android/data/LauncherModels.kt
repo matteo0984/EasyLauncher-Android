@@ -39,7 +39,9 @@ data class PlatformItem(
     val scanSubfolders: Boolean = true,
     val keepFolderStructure: Boolean = false,
     val sortOrder: Int = 0
-)
+) {
+    fun isAndroidAppsPlatform(): Boolean = emulatorPackage == "android.app"
+}
 
 data class PlatformPreset(
     val name: String,
@@ -86,7 +88,8 @@ object PlatformPresets {
         PlatformPreset("Atari 2600", "Atari 2600.png", listOf("a26", "bin", "zip"), "2600", "com.retroarch.aarch64", 0xFF7A4B35),
         PlatformPreset("Atari Lynx", "Atari Lynx.png", listOf("lnx", "zip"), "LYNX", "com.retroarch.aarch64", 0xFF6B5A45),
         PlatformPreset("Commodore Amiga", "Commodore Amiga.png", listOf("adf", "lha", "hdf", "ipf", "zip"), "AMIGA", "com.retroarch.aarch64", 0xFF4A5A8C),
-        PlatformPreset("Commodore 64", "Commodore 64.png", listOf("d64", "t64", "prg", "crt", "zip"), "C64", "com.retroarch.aarch64", 0xFF5A527A)
+        PlatformPreset("Commodore 64", "Commodore 64.png", listOf("d64", "t64", "prg", "crt", "zip"), "C64", "com.retroarch.aarch64", 0xFF5A527A),
+        PlatformPreset("Android", "Android.png", emptyList(), "AND", "android.app", 0xFF3DDC84)
     )
 }
 
@@ -116,7 +119,8 @@ data class GameItem(
     val favoriteFolderIds: Set<Long> = emptySet(),
     val playCount: Int = 0,
     val playTimeSeconds: Long = 0L,
-    val extraDiscs: List<DiscEntry> = emptyList()
+    val extraDiscs: List<DiscEntry> = emptyList(),
+    val isHidden: Boolean = false
 ) {
     val isFavorite: Boolean get() = favoriteFolderIds.isNotEmpty()
 }

@@ -107,7 +107,8 @@ class LauncherRepository(private val context: Context? = null) {
                         favoriteFolderIds = ffSet,
                         playCount = o.optInt("playCount", 0),
                         playTimeSeconds = o.optLong("playTimeSeconds", 0L),
-                        extraDiscs = extraDiscs
+                        extraDiscs = extraDiscs,
+                        isHidden = o.optBoolean("isHidden", false)
                     )
                 }
                 val akObj = root.optJSONObject("apiKeys")
@@ -203,6 +204,7 @@ class LauncherRepository(private val context: Context? = null) {
                         put("favoriteFolderIds", JSONArray(g.favoriteFolderIds.toList()))
                         put("playCount", g.playCount)
                         put("playTimeSeconds", g.playTimeSeconds)
+                        if (g.isHidden) put("isHidden", true)
                         if (g.extraDiscs.isNotEmpty()) {
                             put("extraDiscs", JSONArray().apply {
                                 g.extraDiscs.forEach { d ->
@@ -804,7 +806,7 @@ class LauncherRepository(private val context: Context? = null) {
 
     fun scanPlatformRoms(ctx: Context, platformId: Long): Int {
         val plat = _state.value.platforms.firstOrNull { it.id == platformId } ?: return 0
-        if (plat.romTreeUri.isBlank()) return 0
+        if (plat.isAndroidAppsPlatform() || plat.romTreeUri.isBlank()) return 0
         val treeUri = Uri.parse(plat.romTreeUri)
         val discovered = collectFilesFromTree(ctx, treeUri, recursive = plat.scanSubfolders)
         if (discovered.isEmpty()) return 0
@@ -957,6 +959,90 @@ class LauncherRepository(private val context: Context? = null) {
                 }
             )
         }
+    }
+
+    fun setGameHidden(gameId: Long, hidden: Boolean) {
+        updateAndPersist { cur ->
+            cur.copy(
+                games = cur.games.map { g ->
+                    if (g.id == gameId) g.copy(isHidden = hidden) else g
+                }
+            )
+        }
+    }
+
+    fun removeAndroidAppLink(gameId: Long) {
+        updateAndPersist { cur ->
+            cur.copy(games = cur.games.filterNot { it.id == gameId })
+        }
+    }
+
+    fun syncAndroidAppsForPlatform(
+        ctx: Context,
+        platformId: Long,
+        selectedPackages: Set<String>
+    ): Int {
+        val pm = ctx.packageManager
+        val coversDir = File(ctx.filesDir, "covers").apply { mkdirs() }
+        val resolved = linkedMapOf<String, Pair<String, String>>()
+
+        for (pkg in selectedPackages) {
+            val appInfo = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull() ?: continue
+            val label = runCatching { pm.getApplicationLabel(appInfo).toString().trim() }
+                .getOrNull()?.ifBlank { pkg } ?: pkg
+            val safeName = pkg.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val iconFile = File(coversDir, "android_${safeName}.png")
+            if (!iconFile.exists() || iconFile.length() == 0L) {
+                runCatching {
+                    val drawable = pm.getApplicationIcon(appInfo)
+                    val w = drawable.intrinsicWidth.coerceAtLeast(1).coerceAtMost(256)
+                    val h = drawable.intrinsicHeight.coerceAtLeast(1).coerceAtMost(256)
+                    val size = maxOf(w, h, 128)
+                    val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+                    val canvas = android.graphics.Canvas(bmp)
+                    drawable.setBounds(0, 0, size, size)
+                    drawable.draw(canvas)
+                    iconFile.outputStream().use { out ->
+                        bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                    }
+                    bmp.recycle()
+                }
+            }
+            val coverPath = if (iconFile.exists() && iconFile.length() > 0L) iconFile.absolutePath else ""
+            resolved[pkg] = label to coverPath
+        }
+
+        updateAndPersist { cur ->
+            val existingForPlat = cur.games.filter { it.platformId == platformId }
+            val existingByPkg = existingForPlat.associateBy {
+                it.romUri.removePrefix("androidapp://").trim()
+            }
+            val keptOther = cur.games.filter { it.platformId != platformId }
+            var nextId = (cur.games.maxOfOrNull { it.id } ?: 0L) + 1L
+            val updatedPlatGames = resolved.entries
+                .sortedBy { it.value.first.lowercase() }
+                .map { (pkg, pair) ->
+                    val (label, iconPath) = pair
+                    val prev = existingByPkg[pkg]
+                    if (prev != null) {
+                        prev.copy(
+                            title = prev.title.ifBlank { label },
+                            coverPath = prev.coverPath.ifBlank { iconPath }
+                        )
+                    } else {
+                        GameItem(
+                            id = nextId++,
+                            platformId = platformId,
+                            title = label,
+                            genre = "Android",
+                            romUri = "androidapp://$pkg",
+                            coverPath = iconPath
+                        )
+                    }
+                }
+            cur.copy(games = keptOther + updatedPlatGames)
+        }
+        return resolved.size
     }
 
     fun importRomsFromTreeUri(ctx: Context, treeUri: Uri): Int {

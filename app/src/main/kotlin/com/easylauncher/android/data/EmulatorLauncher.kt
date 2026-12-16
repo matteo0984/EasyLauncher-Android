@@ -47,6 +47,21 @@ object EmulatorLauncher {
         romUriOverride: String? = null
     ): LaunchResult {
         val targetUri = romUriOverride?.takeIf { it.isNotBlank() } ?: game.romUri
+        if (targetUri.startsWith("androidapp://") || platform?.emulatorPackage == "android.app") {
+            val appPkg = targetUri.removePrefix("androidapp://").trim()
+            val pm = context.packageManager
+            val launchIntent = if (appPkg.isNotBlank()) pm.getLaunchIntentForPackage(appPkg) else null
+            if (launchIntent == null) {
+                return LaunchResult.EmulatorNotInstalled(appPkg.ifBlank { "Android App" }, game.title)
+            }
+            return try {
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(launchIntent)
+                LaunchResult.Launched(appPkg)
+            } catch (t: Throwable) {
+                LaunchResult.Error(t.message ?: "Errore avvio app Android")
+            }
+        }
         val custom = platform?.emulatorCustomPath?.trim().orEmpty()
         val pkg = when {
             custom.isNotBlank() && custom.contains(".") && !custom.contains("/") && !custom.contains(":") && !custom.endsWith(".so") -> custom
