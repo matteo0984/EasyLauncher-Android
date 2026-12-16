@@ -238,10 +238,18 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
     var showPlatformEditor by remember { mutableStateOf(false) }
     var homeLauncherEnabled by remember { mutableStateOf(HomeLauncherHelper.isHomeEnabled(context)) }
     var activePlaySession by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+    var resumeFocusTick by remember { mutableStateOf(0) }
+    val isWindowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(isWindowFocused) {
+        if (isWindowFocused) {
+            resumeFocusTick++
+        }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                resumeFocusTick++
                 val session = activePlaySession
                 if (session != null) {
                     val elapsedSec = (SystemClock.elapsedRealtime() - session.second) / 1000L
@@ -256,6 +264,11 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var showSettingsDialog by remember { mutableStateOf(false) }
+    var showHiddenGamesDialog by remember { mutableStateOf(false) }
+    var showRandomGameDialog by remember { mutableStateOf(false) }
+    var gameSortMode by remember { mutableStateOf("title") }
+    var filterGenres by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showFiltersDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var isSyncingPlatforms by remember { mutableStateOf(false) }
     var syncResultsDialog by remember { mutableStateOf<List<PlatformSyncResult>?>(null) }
@@ -280,6 +293,7 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
     val viewPrefs = remember(context) { context.getSharedPreferences("easylauncher_ui_prefs", android.content.Context.MODE_PRIVATE) }
     var isListView by remember { mutableStateOf(viewPrefs.getBoolean("section_list_view", false)) }
     var editingPlatform by remember { mutableStateOf<PlatformItem?>(null) }
+    var androidAppsPickerPlatformId by remember { mutableStateOf<Long?>(null) }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val currentColumns = if (isLandscape) landscapeColumns.coerceIn(4, 8) else portraitColumns.coerceIn(2, 4)
     val minCols = if (isLandscape) 4 else 2
@@ -404,10 +418,17 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                         true
                     } else false
                 }
-                android.view.KeyEvent.KEYCODE_BUTTON_Y,
+                android.view.KeyEvent.KEYCODE_BUTTON_Y -> {
+                    showSettingsDialog = true
+                    true
+                }
                 android.view.KeyEvent.KEYCODE_BUTTON_START,
                 android.view.KeyEvent.KEYCODE_MENU -> {
-                    showSettingsDialog = true
+                    if (screen is LauncherScreen.Section) {
+                        showFiltersDialog = true
+                    } else {
+                        showSettingsDialog = true
+                    }
                     true
                 }
                 android.view.KeyEvent.KEYCODE_BUTTON_X,
@@ -441,6 +462,11 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                 searchQuery = searchQuery,
                 onBack = if (screen !is LauncherScreen.Platforms) ::navigateBack else null,
                 showSearch = screen is LauncherScreen.Section,
+                showFilters = screen is LauncherScreen.Section,
+                activeFiltersCount = (if (gameSortMode != "title") 1 else 0) + filterGenres.size,
+                onFiltersClick = { showFiltersDialog = true },
+                showRandom = screen is LauncherScreen.Platforms,
+                onRandomClick = { showRandomGameDialog = true },
                 showNewFavFolder = (screen as? LauncherScreen.Section)?.let { it.isFavorites && it.favFolderId == null } == true,
                 showViewToggle = screen is LauncherScreen.Section,
                 isListView = isListView,
@@ -475,12 +501,14 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                         columns = currentColumns,
                         isReordering = isReorderingPlatforms,
                         restoreFocusKey = lastPlatformFocusKey,
+                        resumeFocusTick = resumeFocusTick,
                         onFocusRestored = { lastPlatformFocusKey = null },
                         onMovePlatformTo = { pid, targetIdx -> repo.movePlatformTo(pid, targetIdx) },
                         onStopReordering = { isReorderingPlatforms = false },
                         onOpenAllPlatforms = {
                             isReorderingPlatforms = false
                             searchQuery = ""
+                            filterGenres = emptySet()
                             sectionHistory = emptyList()
                             lastPlatformFocusKey = "all"
                             sectionScrollCache.clear()
@@ -489,6 +517,7 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                         onOpenFavorites = {
                             isReorderingPlatforms = false
                             searchQuery = ""
+                            filterGenres = emptySet()
                             sectionHistory = emptyList()
                             lastPlatformFocusKey = "fav"
                             sectionScrollCache.clear()
@@ -497,6 +526,7 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                         onOpenPlatform = { plat ->
                             if (!isReorderingPlatforms) {
                                 searchQuery = ""
+                                filterGenres = emptySet()
                                 sectionHistory = emptyList()
                                 lastPlatformFocusKey = "p_${plat.id}"
                                 sectionScrollCache.clear()
@@ -518,11 +548,14 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                         lib = lib,
                         columns = currentColumns,
                         isListView = isListView,
+                        gameSortMode = gameSortMode,
+                        filterGenres = filterGenres,
                         searchQuery = searchQuery,
                         includeSubfolders = searchIncludeSubfolders,
                         initialScroll = sectionScrollCache[sectionKey] ?: (0 to 0),
                         onSaveScroll = { idx, off -> sectionScrollCache[sectionKey] = idx to off },
                         restoreGameId = lastOpenedGameId,
+                        resumeFocusTick = resumeFocusTick,
                         onGameFocusRestored = { lastOpenedGameId = null },
                         onOpenSubplatform = { sub ->
                             sectionHistory = sectionHistory + cur
@@ -550,6 +583,9 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                         onLongClickFavFolder = { folder ->
                             favFolderMenuTarget = folder
                         },
+                        onSelectAndroidApps = {
+                            cur.platformId?.let { androidAppsPickerPlatformId = it }
+                        },
                         onClearSearch = { searchQuery = "" }
                     )
                 }
@@ -562,6 +598,7 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                             game = game,
                             platform = plat,
                             language = lib.language,
+                            resumeFocusTick = resumeFocusTick,
                             onToggleFavorite = { favPickerGameId = game.id },
                             onUpdateDescription = { newDesc -> repo.updateGameDescription(game.id, newDesc) },
                             onResetStats = { repo.resetGamePlayStats(game.id) },
@@ -708,13 +745,15 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
     }
 
     gameMenuTarget?.let { game ->
+        val gamePlatform = lib.platforms.firstOrNull { it.id == game.platformId }
+        val isAndroidApp = gamePlatform?.isAndroidAppsPlatform() == true || game.romUri.startsWith("androidapp://")
         GameActionMenuDialog(
             game = game,
+            isAndroidApp = isAndroidApp,
             onDismiss = { gameMenuTarget = null },
             onLaunch = {
                 gameMenuTarget = null
-                val plat = lib.platforms.firstOrNull { it.id == game.platformId }
-                when (val res = EmulatorLauncher.launchGame(context, game, plat)) {
+                when (val res = EmulatorLauncher.launchGame(context, game, gamePlatform)) {
                     is LaunchResult.Launched -> {
                         repo.recordGameLaunched(game.id)
                         activePlaySession = game.id to SystemClock.elapsedRealtime()
@@ -739,6 +778,20 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
             onEditMetadata = {
                 gameMenuTarget = null
                 editMetadataTarget = game
+            },
+            onHideOrRemove = {
+                gameMenuTarget = null
+                if (isAndroidApp) {
+                    repo.removeAndroidAppLink(game.id)
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Collegamento \"${game.title}\" rimosso")
+                    }
+                } else {
+                    repo.setGameHidden(game.id, true)
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Gioco \"${game.title}\" nascosto (ripristinabile da Impostazioni)")
+                    }
+                }
             }
         )
     }
@@ -940,6 +993,7 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
         SettingsDialog(
             sortMode = lib.platformSortMode,
             homeLauncherEnabled = homeLauncherEnabled,
+            hiddenGamesCount = lib.games.count { it.isHidden },
             onDismiss = { showSettingsDialog = false },
             onNewPlatform = {
                 editingPlatform = null
@@ -1000,6 +1054,71 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
             onOpenAndroidSettings = {
                 showSettingsDialog = false
                 HomeLauncherHelper.openAndroidSettings(context)
+            },
+            onOpenHiddenGames = {
+                showHiddenGamesDialog = true
+                scope.launch {
+                    delay(90)
+                    showSettingsDialog = false
+                }
+            }
+        )
+    }
+
+    if (showHiddenGamesDialog) {
+        HiddenGamesDialog(
+            hiddenGames = lib.games.filter { it.isHidden }.sortedBy { it.title.lowercase() },
+            platforms = lib.platforms,
+            onDismiss = { showHiddenGamesDialog = false },
+            onRestore = { gid -> repo.setGameHidden(gid, false) },
+            onRestoreAll = {
+                lib.games.filter { it.isHidden }.forEach { g -> repo.setGameHidden(g.id, false) }
+            }
+        )
+    }
+
+    if (showRandomGameDialog) {
+        RandomGameDialog(
+            platforms = lib.platforms,
+            games = lib.games.filter { !it.isHidden },
+            onDismiss = { showRandomGameDialog = false },
+            onPicked = { chosen ->
+                showRandomGameDialog = false
+                val plat = lib.platforms.firstOrNull { it.id == chosen.platformId }
+                val returnSection = LauncherScreen.Section(plat?.id, plat?.name ?: s.allPlatforms)
+                lastOpenedGameId = chosen.id
+                screen = LauncherScreen.GameDetail(chosen.id, returnSection)
+            }
+        )
+    }
+
+    if (showFiltersDialog) {
+        val curSection = screen as? LauncherScreen.Section
+        val sectionGames = remember(curSection, lib.games, lib.platforms) {
+            val nonHidden = lib.games.filter { !it.isHidden }
+            when {
+                curSection == null -> nonHidden
+                curSection.isFavorites && curSection.favFolderId != null ->
+                    nonHidden.filter { curSection.favFolderId in it.favoriteFolderIds }
+                curSection.isFavorites ->
+                    nonHidden.filter { it.isFavorite }
+                curSection.platformId == null -> nonHidden
+                else -> {
+                    val children = lib.platforms.filter { it.parentId == curSection.platformId }.map { it.id }.toSet()
+                    val allowed = children + curSection.platformId
+                    nonHidden.filter { it.platformId in allowed }
+                }
+            }
+        }
+        SectionFiltersDialog(
+            games = sectionGames,
+            initialSortMode = gameSortMode,
+            initialGenres = filterGenres,
+            onDismiss = { showFiltersDialog = false },
+            onApply = { newSort, newGenres ->
+                gameSortMode = newSort
+                filterGenres = newGenres
+                showFiltersDialog = false
             }
         )
     }
@@ -1363,7 +1482,7 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
             },
             onSave = { name, shortCode, iconAsset, badgeColorHex, exts, romUri, romLabel, emuPkg, emuCustom, scanSub, keepStruct ->
                 val wasEdit = editingPlatform != null
-                val (_, added) = repo.savePlatform(
+                val (savedId, added) = repo.savePlatform(
                     editingId = editingPlatform?.id,
                     name = name,
                     shortCode = shortCode,
@@ -1379,12 +1498,16 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                 )
                 showPlatformEditor = false
                 editingPlatform = null
-                scope.launch {
-                    val msg = buildString {
-                        append(if (wasEdit) "Piattaforma \"$name\" aggiornata" else "Piattaforma \"$name\" creata")
-                        if (added > 0) append(" (+$added ROM)")
+                if (emuPkg == "android.app") {
+                    androidAppsPickerPlatformId = savedId
+                } else {
+                    scope.launch {
+                        val msg = buildString {
+                            append(if (wasEdit) "Piattaforma \"$name\" aggiornata" else "Piattaforma \"$name\" creata")
+                            if (added > 0) append(" (+$added ROM)")
+                        }
+                        snackbarHostState.showSnackbar(msg)
                     }
-                    snackbarHostState.showSnackbar(msg)
                 }
             }
         )
@@ -1406,12 +1529,16 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
             },
             onScan = {
                 platformMenuTarget = null
-                val added = repo.scanPlatformRoms(context, plat.id)
-                scope.launch {
-                    val msg = if (plat.romTreeUri.isBlank()) "Nessuna cartella ROM configurata per ${plat.name}"
-                    else if (added > 0) "Scansione ${plat.name}: +$added ROM aggiunte"
-                    else "Scansione ${plat.name}: nessuna nuova ROM"
-                    snackbarHostState.showSnackbar(msg)
+                if (plat.isAndroidAppsPlatform()) {
+                    androidAppsPickerPlatformId = plat.id
+                } else {
+                    val added = repo.scanPlatformRoms(context, plat.id)
+                    scope.launch {
+                        val msg = if (plat.romTreeUri.isBlank()) "Nessuna cartella ROM configurata per ${plat.name}"
+                        else if (added > 0) "Scansione ${plat.name}: +$added ROM aggiunte"
+                        else "Scansione ${plat.name}: nessuna nuova ROM"
+                        snackbarHostState.showSnackbar(msg)
+                    }
                 }
             },
             onDelete = {
@@ -1453,6 +1580,29 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
             }
         )
     }
+
+    androidAppsPickerPlatformId?.let { targetPlatId ->
+        val initialPackages = remember(targetPlatId, lib.games) {
+            lib.games
+                .filter { it.platformId == targetPlatId }
+                .map { it.romUri.removePrefix("androidapp://").trim() }
+                .filter { it.isNotBlank() }
+                .toSet()
+        }
+        AndroidAppDrawerPickerDialog(
+            initialSelectedPackages = initialPackages,
+            onDismiss = { androidAppsPickerPlatformId = null },
+            onConfirm = { selectedPkgs ->
+                androidAppsPickerPlatformId = null
+                scope.launch {
+                    val count = withContext(Dispatchers.IO) {
+                        repo.syncAndroidAppsForPlatform(context, targetPlatId, selectedPkgs)
+                    }
+                    snackbarHostState.showSnackbar("App Android salvate: $count")
+                }
+            }
+        )
+    }
     }
 }
 
@@ -1490,6 +1640,11 @@ private fun EasyTopBar(
     searchQuery: String,
     onBack: (() -> Unit)?,
     showSearch: Boolean,
+    showFilters: Boolean = false,
+    activeFiltersCount: Int = 0,
+    onFiltersClick: () -> Unit = {},
+    showRandom: Boolean = false,
+    onRandomClick: () -> Unit = {},
     showNewFavFolder: Boolean,
     showViewToggle: Boolean,
     isListView: Boolean,
@@ -1519,16 +1674,38 @@ private fun EasyTopBar(
     val sectionRomCount = remember(screen, lib.platforms, lib.games) {
         if (screen is LauncherScreen.Section) {
             when {
-                screen.favFolderId != null -> lib.games.count { screen.favFolderId in it.favoriteFolderIds }
-                screen.isFavorites -> lib.games.count { it.isFavorite }
-                screen.platformId == null -> lib.games.size
-                else -> lib.games.count { it.platformId == screen.platformId }
+                screen.favFolderId != null -> lib.games.count { !it.isHidden && screen.favFolderId in it.favoriteFolderIds }
+                screen.isFavorites -> lib.games.count { !it.isHidden && it.isFavorite }
+                screen.platformId == null -> lib.games.count { !it.isHidden }
+                else -> lib.games.count { !it.isHidden && it.platformId == screen.platformId }
             }
         } else null
     }
     val appIcon = rememberAssetBitmap("app_icon.png")
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val (clockText, batteryPct) = rememberClockAndBattery()
+
+    @Composable
+    fun keyHintBadge(label: String) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color(0xFF0B101B))
+                .border(1.dp, Color(0xFF475569), RoundedCornerShape(4.dp))
+                .padding(horizontal = 3.dp, vertical = 1.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                color = EasyAccent,
+                fontSize = 8.5.sp,
+                lineHeight = 9.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
 
     val viewModeToggle: @Composable () -> Unit = {
         if (showViewToggle) {
@@ -1537,10 +1714,11 @@ private fun EasyTopBar(
                     .height(24.dp)
                     .background(Color(0xFF1A2232).copy(alpha = 0.92f), CircleShape)
                     .border(1.dp, Color(0xFF334155), CircleShape)
-                    .padding(2.dp),
+                    .padding(start = 4.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                keyHintBadge("SEL")
                 Box(
                     modifier = Modifier
                         .height(20.dp)
@@ -1577,11 +1755,45 @@ private fun EasyTopBar(
         }
     }
 
+    val filtersChip: @Composable () -> Unit = {
+        if (showFilters) {
+            val hasActive = activeFiltersCount > 0
+            Row(
+                modifier = Modifier
+                    .height(24.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(
+                        if (hasActive) Color(0xFFEF4444).copy(alpha = 0.22f)
+                        else Color(0xFF1A2232).copy(alpha = 0.92f)
+                    )
+                    .border(
+                        1.dp,
+                        if (hasActive) Color(0xFFEF4444) else Color(0xFF334155),
+                        RoundedCornerShape(7.dp)
+                    )
+                    .clickable(onClick = onFiltersClick)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                keyHintBadge("≡")
+                Text(
+                    text = if (hasActive) "${s.filtersBtn} ($activeFiltersCount)" else s.filtersBtn,
+                    color = if (hasActive) Color(0xFFFF8A8A) else EasyTextPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+
     val zoomControls: @Composable () -> Unit = {
         if (showZoom) {
             val range = (maxCols - minCols).coerceAtLeast(1)
             val fraction = ((maxCols - currentColumns).toFloat() / range.toFloat()).coerceIn(0f, 1f)
-            val trackWidth = 108.dp
+            val trackWidth = if (isLandscape) 108.dp else 90.dp
             val thumbSize = 20.dp
             val maxThumbOffset = trackWidth - thumbSize
 
@@ -1821,22 +2033,64 @@ private fun EasyTopBar(
                     }
                     viewModeToggle()
                     zoomControls()
+                    filtersChip()
+                    if (showRandom) {
+                        Row(
+                            modifier = Modifier
+                                .height(24.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(Color(0xFF1A2232).copy(alpha = 0.92f))
+                                .border(1.dp, EasyAccent.copy(alpha = 0.65f), RoundedCornerShape(7.dp))
+                                .clickable(onClick = onRandomClick)
+                                .padding(horizontal = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text("🎲", fontSize = 11.sp, softWrap = false)
+                            Text(
+                                text = s.randomGameBtn,
+                                color = EasyTextPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                     if (showSearch) {
-                        IconButton(onClick = onSearchClick, modifier = Modifier.size(32.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .height(26.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .clickable(onClick = onSearchClick)
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            keyHintBadge("X")
                             Icon(
                                 Icons.Default.Search,
                                 contentDescription = "Cerca",
                                 tint = EasyTextPrimary,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
-                    IconButton(onClick = onSettingsClick, modifier = Modifier.size(32.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .height(26.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .clickable(onClick = onSettingsClick)
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        keyHintBadge("Y")
                         Icon(
                             Icons.Default.Settings,
                             contentDescription = "Impostazioni",
                             tint = EasyAccent,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     Text(
@@ -1899,25 +2153,77 @@ private fun EasyTopBar(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     logoAndTitle(Modifier.weight(1f))
-                    if (showSearch) {
-                        IconButton(onClick = onSearchClick, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Default.Search, contentDescription = "Cerca", tint = EasyTextPrimary)
+                    if (showRandom) {
+                        Row(
+                            modifier = Modifier
+                                .height(28.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF1A2232).copy(alpha = 0.92f))
+                                .border(1.dp, EasyAccent.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                                .clickable(onClick = onRandomClick)
+                                .padding(horizontal = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("🎲", fontSize = 12.sp, softWrap = false)
+                            Text(
+                                text = s.randomGameBtn,
+                                color = EasyTextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
-                    IconButton(onClick = onSettingsClick, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Default.Settings, contentDescription = "Impostazioni", tint = EasyAccent)
+                    if (showSearch) {
+                        Row(
+                            modifier = Modifier
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onSearchClick)
+                                .padding(horizontal = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            keyHintBadge("X")
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = "Cerca",
+                                tint = EasyTextPrimary,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onSettingsClick)
+                            .padding(horizontal = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        keyHintBadge("Y")
+                        Icon(
+                            Icons.Default.Settings,
+                            contentDescription = "Impostazioni",
+                            tint = EasyAccent,
+                            modifier = Modifier.size(21.dp)
+                        )
                     }
                 }
-                if (showZoom || showViewToggle) {
+                if (showZoom || showViewToggle || showFilters) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            .padding(start = 10.dp, end = 10.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         viewModeToggle()
                         zoomControls()
+                        filtersChip()
                     }
                 }
             }
@@ -1929,6 +2235,7 @@ private fun EasyTopBar(
 private fun SettingsDialog(
     sortMode: PlatformSortMode,
     homeLauncherEnabled: Boolean,
+    hiddenGamesCount: Int = 0,
     onDismiss: () -> Unit,
     onNewPlatform: () -> Unit,
     onRefreshPlatformFolders: () -> Unit,
@@ -1937,7 +2244,8 @@ private fun SettingsDialog(
     onOpenAppearance: () -> Unit,
     onOpenLanguage: () -> Unit,
     onToggleHomeLauncher: () -> Unit,
-    onOpenAndroidSettings: () -> Unit
+    onOpenAndroidSettings: () -> Unit,
+    onOpenHiddenGames: () -> Unit = {}
 ) {
     val s = LocalAppStrings.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -2100,6 +2408,13 @@ private fun SettingsDialog(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    settingsOptionCard(
+                        icon = Icons.Default.Refresh,
+                        title = "Giochi nascosti ($hiddenGamesCount)",
+                        subtitle = if (hiddenGamesCount > 0) "Ripristina i giochi nascosti nella libreria" else "Nessun gioco nascosto",
+                        onClick = onOpenHiddenGames,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
@@ -2177,6 +2492,13 @@ private fun SettingsDialog(
                         title = s.androidSettingsTitle,
                         subtitle = s.androidSettingsSub,
                         onClick = onOpenAndroidSettings,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    settingsOptionCard(
+                        icon = Icons.Default.Refresh,
+                        title = "Giochi nascosti ($hiddenGamesCount)",
+                        subtitle = if (hiddenGamesCount > 0) "Ripristina i giochi nascosti nella libreria" else "Nessun gioco nascosto",
+                        onClick = onOpenHiddenGames,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -2513,7 +2835,7 @@ private fun ScrapeCoversDialog(
     onOpenApiKeys: () -> Unit,
     onStartScrape: (Set<Long>, Boolean, Boolean) -> Unit
 ) {
-    val rootPlatforms = remember(platforms) { platforms.filter { it.parentId == null } }
+    val rootPlatforms = remember(platforms) { platforms.filter { it.parentId == null && !it.isAndroidAppsPlatform() } }
     val allIds = remember(rootPlatforms) { rootPlatforms.map { it.id }.toSet() }
     var selectedPlatformIds by remember(allIds) { mutableStateOf(allIds) }
     var onlyMissing by remember { mutableStateOf(true) }
@@ -2987,6 +3309,7 @@ private fun PlatformsGridScreen(
     columns: Int,
     isReordering: Boolean,
     restoreFocusKey: String? = null,
+    resumeFocusTick: Int = 0,
     onFocusRestored: () -> Unit = {},
     onMovePlatformTo: (Long, Int) -> Unit,
     onStopReordering: () -> Unit,
@@ -3006,7 +3329,7 @@ private fun PlatformsGridScreen(
     fun countGamesForPlatform(pid: Long): Int {
         val childIds = lib.platforms.filter { it.parentId == pid }.map { it.id }.toSet()
         val allIds = childIds + pid
-        return lib.games.count { it.platformId in allIds }
+        return lib.games.count { !it.isHidden && it.platformId in allIds }
     }
 
     val s = LocalAppStrings.current
@@ -3032,6 +3355,13 @@ private fun PlatformsGridScreen(
                 runCatching { restoreRequester.requestFocus() }
             }
             onFocusRestored()
+        }
+    }
+
+    LaunchedEffect(resumeFocusTick) {
+        if (resumeFocusTick > 0) {
+            delay(70)
+            runCatching { restoreRequester.requestFocus() }
         }
     }
 
@@ -3079,17 +3409,17 @@ private fun PlatformsGridScreen(
             item(key = "fixed_all") {
                 SectionTileCard(
                     title = s.allPlatforms,
-                    subtitle = s.gamesCount(lib.games.size),
+                    subtitle = s.gamesCount(lib.games.count { !it.isHidden }),
                     badgeText = "ALL",
                     badgeColor = Color(0xFF3E67A8),
                     iconAsset = "all_platforms.png",
                     isStar = false,
-                    focusRequester = if (restoreFocusKey == "all") restoreRequester else null,
+                    focusRequester = if (restoreFocusKey == "all" || restoreFocusKey == null) restoreRequester else null,
                     onClick = onOpenAllPlatforms
                 )
             }
             item(key = "fixed_fav") {
-                val favCount = lib.games.count { it.isFavorite }
+                val favCount = lib.games.count { !it.isHidden && it.isFavorite }
                 SectionTileCard(
                     title = s.favorites,
                     subtitle = s.foldersAndGamesCount(lib.favoriteFolders.size, favCount),
@@ -3276,11 +3606,14 @@ private fun SectionGridScreen(
     lib: LauncherLibraryState,
     columns: Int,
     isListView: Boolean = false,
+    gameSortMode: String = "title",
+    filterGenres: Set<String> = emptySet(),
     searchQuery: String,
     includeSubfolders: Boolean,
     initialScroll: Pair<Int, Int> = 0 to 0,
     onSaveScroll: (Int, Int) -> Unit = { _, _ -> },
     restoreGameId: Long? = null,
+    resumeFocusTick: Int = 0,
     onGameFocusRestored: () -> Unit = {},
     onOpenSubplatform: (PlatformItem) -> Unit,
     onOpenFavFolder: (FavoriteFolderItem) -> Unit,
@@ -3288,25 +3621,30 @@ private fun SectionGridScreen(
     onLongClickGame: (GameItem) -> Unit,
     onCreateFavFolder: () -> Unit,
     onLongClickFavFolder: (FavoriteFolderItem) -> Unit,
+    onSelectAndroidApps: () -> Unit = {},
     onClearSearch: () -> Unit
 ) {
     val q = searchQuery.trim()
     val showFavFolders = section.isFavorites && section.favFolderId == null && q.isEmpty()
+    val currentSectionPlatform = remember(section.platformId, lib.platforms) {
+        section.platformId?.let { pid -> lib.platforms.firstOrNull { it.id == pid } }
+    }
+    val isAndroidAppsSection = currentSectionPlatform?.isAndroidAppsPlatform() == true && q.isEmpty()
     val subPlatforms = remember(section, lib.platforms, q) {
         if (!section.isFavorites && section.platformId != null && q.isEmpty()) {
             lib.platforms.filter { it.parentId == section.platformId }
         } else emptyList()
     }
-    val games = remember(section, lib, q, includeSubfolders) {
+    val games = remember(section, lib, q, includeSubfolders, gameSortMode, filterGenres) {
         val base = when {
             section.isFavorites && section.favFolderId != null -> {
-                lib.games.filter { section.favFolderId in it.favoriteFolderIds }
+                lib.games.filter { !it.isHidden && section.favFolderId in it.favoriteFolderIds }
             }
             section.isFavorites -> {
                 if (q.isEmpty() && lib.favoriteFolders.isNotEmpty()) emptyList()
-                else lib.games.filter { it.isFavorite }
+                else lib.games.filter { !it.isHidden && it.isFavorite }
             }
-            section.platformId == null -> lib.games
+            section.platformId == null -> lib.games.filter { !it.isHidden }
             else -> {
                 val allowedIds = if (q.isNotEmpty() && includeSubfolders) {
                     val children = lib.platforms.filter { it.parentId == section.platformId }.map { it.id }.toSet()
@@ -3314,15 +3652,35 @@ private fun SectionGridScreen(
                 } else {
                     setOf(section.platformId)
                 }
-                lib.games.filter { it.platformId in allowedIds }
+                lib.games.filter { !it.isHidden && it.platformId in allowedIds }
             }
         }
-        val filtered = if (q.isEmpty()) base else base.filter {
+        val searchFiltered = if (q.isEmpty()) base else base.filter {
             it.title.contains(q, ignoreCase = true) ||
                 it.genre.contains(q, ignoreCase = true) ||
                 it.developer.contains(q, ignoreCase = true)
         }
-        filtered.sortedBy { it.title.lowercase() }
+        val genreFiltered = if (filterGenres.isEmpty()) searchFiltered else searchFiltered.filter { g ->
+            val gameGenres = g.genre.split(',', ';', '/').map { it.trim() }.filter { it.isNotEmpty() }
+            gameGenres.any { gg -> filterGenres.any { sel -> gg.equals(sel, ignoreCase = true) } }
+        }
+        when (gameSortMode) {
+            "year" -> genreFiltered.sortedWith(
+                compareByDescending<GameItem> { it.releaseYear.trim().toIntOrNull() ?: 0 }
+                    .thenBy { it.title.lowercase() }
+            )
+            "developer" -> genreFiltered.sortedWith(
+                compareBy<GameItem> { it.developer.ifBlank { "zzz" }.lowercase() }
+                    .thenBy { it.title.lowercase() }
+            )
+            "played" -> genreFiltered.sortedWith(
+                compareByDescending<GameItem> { it.playTimeSeconds }
+                    .thenByDescending { it.playCount }
+                    .thenBy { it.title.lowercase() }
+            )
+            "added" -> genreFiltered.sortedByDescending { it.id }
+            else -> genreFiltered.sortedBy { it.title.lowercase() }
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -3343,7 +3701,24 @@ private fun SectionGridScreen(
         }
 
         val s = LocalAppStrings.current
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (isAndroidAppsSection) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                OutlinedButton(
+                    onClick = onSelectAndroidApps,
+                    border = BorderStroke(1.dp, EasyAccent.copy(alpha = 0.7f))
+                ) {
+                    Icon(Icons.Default.Menu, contentDescription = null, tint = EasyAccent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Seleziona app Android", color = EasyTextPrimary, fontSize = 13.sp)
+                }
+            }
+        }
         if (showFavFolders && !isLandscape) {
             Row(
                 modifier = Modifier
@@ -3384,7 +3759,16 @@ private fun SectionGridScreen(
             )
         }
         val restoreGameRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+        val defaultSectionFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
         var prevIsListView by remember(section.platformId, section.isFavorites, section.favFolderId) { mutableStateOf(isListView) }
+
+        LaunchedEffect(resumeFocusTick) {
+            if (resumeFocusTick > 0) {
+                delay(70)
+                val target = if (restoreGameId != null) restoreGameRequester else defaultSectionFocusRequester
+                runCatching { target.requestFocus() }
+            }
+        }
 
         LaunchedEffect(isListView) {
             if (prevIsListView != isListView) {
@@ -3497,7 +3881,7 @@ private fun SectionGridScreen(
                         GameListRow(
                             game = game,
                             platBadge = platName,
-                            focusRequester = if (restoreGameId == game.id) restoreGameRequester else null,
+                            focusRequester = if (restoreGameId == game.id) restoreGameRequester else if (restoreGameId == null && game.id == games.firstOrNull()?.id) defaultSectionFocusRequester else null,
                             onClick = { onOpenGame(game) },
                             onLongClick = { onLongClickGame(game) }
                         )
@@ -3558,7 +3942,7 @@ private fun SectionGridScreen(
                     game = game,
                     platBadge = platName,
                     coverAspectRatio = platformCoverAspectRatio(rootPlat ?: directPlat),
-                    focusRequester = if (restoreGameId == game.id) restoreGameRequester else null,
+                    focusRequester = if (restoreGameId == game.id) restoreGameRequester else if (restoreGameId == null && game.id == games.firstOrNull()?.id) defaultSectionFocusRequester else null,
                     onClick = { onOpenGame(game) },
                     onLongClick = { onLongClickGame(game) }
                 )
@@ -4004,6 +4388,7 @@ private fun platformCoverAspectRatio(platform: PlatformItem?): Float {
     val code = platform.shortCode.lowercase()
     return when {
         // Boxart quadrati 1:1 (come Beacon AspectRatio.One)
+        platform.isAndroidAppsPlatform() ||
         "game boy" in key || code == "gb" ||
             "gbc" in key || "gba" in key ||
             "ps1" in key || "psx" in key || "playstation 1" in key ||
@@ -4165,6 +4550,7 @@ private fun GameDetailScreen(
     game: GameItem,
     platform: PlatformItem?,
     language: AppLanguage = AppLanguage.EN,
+    resumeFocusTick: Int = 0,
     onToggleFavorite: () -> Unit,
     onUpdateDescription: (String) -> Unit = {},
     onResetStats: () -> Unit = {},
@@ -4178,6 +4564,11 @@ private fun GameDetailScreen(
     val selectedDiscUri = game.extraDiscs.getOrNull(selectedDiscIdx)?.uri
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val detailCover = rememberFileBitmap(game.coverPath)
+    val playBtnFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(game.id, resumeFocusTick) {
+        delay(60)
+        runCatching { playBtnFocusRequester.requestFocus() }
+    }
     val detailRatio = platformCoverAspectRatio(platform)
     val cleanGenre = game.genre.takeIf { it.isNotBlank() && !it.startsWith("ROM", ignoreCase = true) }
     val cleanDesc = game.description
@@ -4267,7 +4658,7 @@ private fun GameDetailScreen(
                 onClick = { onLaunch(selectedDiscUri) },
                 colors = ButtonDefaults.buttonColors(containerColor = EasyAccent, contentColor = EasyBg),
                 shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.weight(1f).height(46.dp)
+                modifier = Modifier.weight(1f).height(46.dp).focusRequester(playBtnFocusRequester)
             ) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
@@ -4549,53 +4940,242 @@ private fun SearchGamesDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, Boolean) -> Unit
 ) {
+    val s = LocalAppStrings.current
+    val cfg = LocalConfiguration.current
+    val isLandscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
     var query by remember { mutableStateOf(initialQuery) }
     var subChecked by remember { mutableStateOf(if (hasSubfolders) includeSubfolders else false) }
+    var useSystemKeyboard by remember { mutableStateOf(false) }
 
-    AlertDialog(
+    val firstKeyFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val searchBtnFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    var focusOnButton by remember { mutableStateOf(false) }
+
+    LaunchedEffect(useSystemKeyboard) {
+        if (!useSystemKeyboard) {
+            delay(60)
+            runCatching { firstKeyFocusRequester.requestFocus() }
+        }
+    }
+
+    val keyRows = remember {
+        listOf(
+            listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
+            listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"),
+            listOf("A", "S", "D", "F", "G", "H", "J", "K", "L", "⌫"),
+            listOf("Z", "X", "C", "V", "B", "N", "M", "␣", "CLR")
+        )
+    }
+
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = EasySurface,
-        title = { Text("Cerca gioco", color = EasyTextPrimary) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text("Titolo, genere o sviluppatore") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = EasySurface,
+            modifier = Modifier
+                .fillMaxWidth(if (isLandscape) 0.92f else 0.96f)
+                .widthIn(max = 680.dp)
+                .heightIn(max = (cfg.screenHeightDp * 0.92f).dp)
+                .onPreviewKeyEvent { ev ->
+                    if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (ev.nativeKeyEvent.keyCode) {
+                        android.view.KeyEvent.KEYCODE_BUTTON_X -> {
+                            if (query.isNotEmpty()) query = query.dropLast(1)
+                            true
+                        }
+                        android.view.KeyEvent.KEYCODE_BUTTON_Y,
+                        android.view.KeyEvent.KEYCODE_BUTTON_START -> {
+                            onConfirm(query, subChecked)
+                            true
+                        }
+                        android.view.KeyEvent.KEYCODE_BUTTON_L1,
+                        android.view.KeyEvent.KEYCODE_BUTTON_R1 -> {
+                            focusOnButton = !focusOnButton
+                            val target = if (focusOnButton) searchBtnFocusRequester else firstKeyFocusRequester
+                            runCatching { target.requestFocus() }
+                            true
+                        }
+                        android.view.KeyEvent.KEYCODE_BUTTON_B -> {
+                            onDismiss()
+                            true
+                        }
+                        else -> false
+                    }
+                }
+        ) {
+            Column(
+                modifier = Modifier.padding(if (isLandscape) 12.dp else 14.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isLandscape) 6.dp else 8.dp)
+            ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .alpha(if (hasSubfolders) 1f else 0.35f)
-                        .clickable(enabled = hasSubfolders) { subChecked = !subChecked }
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Checkbox(
-                        checked = subChecked,
-                        onCheckedChange = { if (hasSubfolders) subChecked = it },
-                        enabled = hasSubfolders
+                    Text(
+                        "Cerca gioco",
+                        color = EasyTextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (isLandscape) 15.sp else 16.sp
                     )
                     Text(
-                        text = "Cerca anche nelle sottocartelle",
-                        color = if (hasSubfolders) EasyTextPrimary else EasyTextSecondary,
-                        fontSize = 14.sp
+                        "X: Canc • Y: Cerca • L1/R1: Tab",
+                        color = EasyTextSecondary,
+                        fontSize = 10.5.sp
                     )
                 }
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onConfirm(query, subChecked) }) {
-                Text("Cerca")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Annulla", color = EasyTextSecondary)
+
+                if (useSystemKeyboard) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text("Titolo, genere o sviluppatore") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = EasyBg.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, EasyAccent.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { useSystemKeyboard = true }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = if (isLandscape) 8.dp else 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (query.isEmpty()) "Titolo, genere o sviluppatore…" else "${query}_",
+                                color = if (query.isEmpty()) EasyTextSecondary else EasyTextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = if (query.isEmpty()) FontWeight.Normal else FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "⌨",
+                                color = EasyTextSecondary,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        keyRows.forEachIndexed { rIdx, rowKeys ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                rowKeys.forEachIndexed { cIdx, keyLabel ->
+                                    val isWide = keyLabel == "␣" || keyLabel == "CLR"
+                                    val keyInteraction = remember { MutableInteractionSource() }
+                                    val isFocused by keyInteraction.collectIsFocusedAsState()
+                                    val displayLabel = when (keyLabel) {
+                                        "␣" -> "Spazio"
+                                        "CLR" -> "Pulisci"
+                                        else -> keyLabel
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(7.dp),
+                                        color = when {
+                                            isFocused -> EasyAccent
+                                            keyLabel == "⌫" || keyLabel == "CLR" -> Color(0xFF2B2230)
+                                            else -> EasySurfaceVariant
+                                        },
+                                        border = if (isFocused) BorderStroke(1.5.dp, Color.White) else BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                                        modifier = Modifier
+                                            .weight(if (isWide) 1.5f else 1f)
+                                            .height(if (isLandscape) 32.dp else 36.dp)
+                                            .then(if (rIdx == 1 && cIdx == 0) Modifier.focusRequester(firstKeyFocusRequester) else Modifier)
+                                            .clickable(
+                                                interactionSource = keyInteraction,
+                                                indication = LocalIndication.current
+                                            ) {
+                                                focusOnButton = false
+                                                when (keyLabel) {
+                                                    "⌫" -> if (query.isNotEmpty()) query = query.dropLast(1)
+                                                    "␣" -> query += " "
+                                                    "CLR" -> query = ""
+                                                    else -> query += keyLabel
+                                                }
+                                            }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                            Text(
+                                                text = displayLabel,
+                                                color = if (isFocused) Color(0xFF0A0D14) else EasyTextPrimary,
+                                                fontSize = if (isWide) 11.sp else 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (hasSubfolders) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { subChecked = !subChecked }
+                    ) {
+                        Checkbox(
+                            checked = subChecked,
+                            onCheckedChange = { subChecked = it },
+                            modifier = Modifier.size(28.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Cerca anche nelle sottocartelle",
+                            color = EasyTextPrimary,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+
+                val searchInteraction = remember { MutableInteractionSource() }
+                val searchFocused by searchInteraction.collectIsFocusedAsState()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(s.cancel, color = EasyTextSecondary, fontSize = 13.sp)
+                    }
+                    Button(
+                        onClick = { onConfirm(query, subChecked) },
+                        interactionSource = searchInteraction,
+                        border = if (searchFocused) BorderStroke(2.dp, Color.White) else null,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = EasyAccent, contentColor = Color(0xFF0A0D14)),
+                        modifier = Modifier.focusRequester(searchBtnFocusRequester)
+                    ) {
+                        Text(s.search, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -4787,10 +5367,12 @@ private fun FavoriteFolderIconPickerDialog(
 @Composable
 private fun GameActionMenuDialog(
     game: GameItem,
+    isAndroidApp: Boolean = false,
     onDismiss: () -> Unit,
     onLaunch: () -> Unit,
     onManageFavorites: () -> Unit,
-    onEditMetadata: () -> Unit
+    onEditMetadata: () -> Unit,
+    onHideOrRemove: () -> Unit = {}
 ) {
     val s = LocalAppStrings.current
     AlertDialog(
@@ -4850,6 +5432,107 @@ private fun GameActionMenuDialog(
                     Icon(Icons.Default.Edit, contentDescription = null, tint = EasyAccent)
                     Text(s.editMetadata, color = EasyTextPrimary, fontWeight = FontWeight.SemiBold)
                 }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(EasySurfaceVariant)
+                        .clickable(onClick = onHideOrRemove)
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFFF6B6B))
+                    Text(
+                        text = if (isAndroidApp) "Elimina collegamento" else "Nascondi gioco",
+                        color = Color(0xFFFF8A8A),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(s.close, color = EasyTextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun HiddenGamesDialog(
+    hiddenGames: List<GameItem>,
+    platforms: List<PlatformItem>,
+    onDismiss: () -> Unit,
+    onRestore: (Long) -> Unit,
+    onRestoreAll: () -> Unit
+) {
+    val s = LocalAppStrings.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = EasySurface,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Giochi nascosti (${hiddenGames.size})", color = EasyTextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                if (hiddenGames.size > 1) {
+                    TextButton(onClick = onRestoreAll) {
+                        Text("Ripristina tutti", color = EasyAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        },
+        text = {
+            if (hiddenGames.isEmpty()) {
+                Text(
+                    "Nessun gioco nascosto al momento.",
+                    color = EasyTextSecondary,
+                    fontSize = 13.sp
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(hiddenGames, key = { it.id }) { game ->
+                        val platName = platforms.firstOrNull { it.id == game.platformId }?.name.orEmpty()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(EasySurfaceVariant)
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = game.title,
+                                    color = EasyTextPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (platName.isNotBlank()) {
+                                    Text(
+                                        text = platName,
+                                        color = EasyTextSecondary,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            TextButton(onClick = { onRestore(game.id) }) {
+                                Text("Ripristina", color = EasyAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
@@ -4905,6 +5588,699 @@ private fun saveCoverFromUrlOrData(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RandomGameDialog(
+    platforms: List<PlatformItem>,
+    games: List<GameItem>,
+    onDismiss: () -> Unit,
+    onPicked: (GameItem) -> Unit
+) {
+    val s = LocalAppStrings.current
+    val cfg = LocalConfiguration.current
+    val isLandscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val platsFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val genresFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val rollFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    var activeZone by remember { mutableStateOf(2) } // 0 = Platforms, 1 = Genres, 2 = Roll button
+
+    LaunchedEffect(Unit) {
+        delay(60)
+        runCatching { rollFocusRequester.requestFocus() }
+    }
+
+    val rootPlatforms = remember(platforms) {
+        platforms.filter { it.parentId == null }.sortedBy { it.name.lowercase() }
+    }
+    val rootOfMap = remember(platforms) {
+        val parentMap = platforms.associate { it.id to it.parentId }
+        platforms.associate { p ->
+            var cur = p.id
+            val seen = mutableSetOf<Long>()
+            while (parentMap[cur] != null && cur !in seen) {
+                seen += cur
+                cur = parentMap[cur]!!
+            }
+            p.id to cur
+        }
+    }
+    val gameGenresMap = remember(games) {
+        games.associate { g ->
+            val parts = g.genre.split(',', ';', '/')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+            g.id to parts
+        }
+    }
+    val platCounts = remember(rootPlatforms, games, rootOfMap) {
+        val counts = mutableMapOf<Long, Int>()
+        for (g in games) {
+            val rpid = rootOfMap[g.platformId] ?: g.platformId
+            counts[rpid] = (counts[rpid] ?: 0) + 1
+        }
+        counts
+    }
+
+    var selectedPlats by remember(rootPlatforms) {
+        mutableStateOf(rootPlatforms.map { it.id }.toSet())
+    }
+    val availableGenres = remember(selectedPlats, games, rootOfMap, gameGenresMap) {
+        val counts = mutableMapOf<String, Int>()
+        for (g in games) {
+            val rpid = rootOfMap[g.platformId] ?: g.platformId
+            if (rpid in selectedPlats) {
+                for (genre in gameGenresMap[g.id].orEmpty()) {
+                    counts[genre] = (counts[genre] ?: 0) + 1
+                }
+            }
+        }
+        counts.entries.sortedBy { it.key.lowercase() }.map { it.key to it.value }
+    }
+    var selectedGenres by remember {
+        mutableStateOf(availableGenres.map { it.first }.toSet())
+    }
+    var knownGenres by remember {
+        mutableStateOf(availableGenres.map { it.first }.toSet())
+    }
+    LaunchedEffect(availableGenres) {
+        val currentNames = availableGenres.map { it.first }.toSet()
+        val newlyAppeared = currentNames - knownGenres
+        selectedGenres = (selectedGenres intersect currentNames) + newlyAppeared
+        knownGenres = currentNames
+    }
+
+    val matchingGames = remember(selectedPlats, selectedGenres, availableGenres, games, rootOfMap, gameGenresMap) {
+        val allGenresSelected = availableGenres.isEmpty() || selectedGenres.size == availableGenres.size
+        games.filter { g ->
+            val rpid = rootOfMap[g.platformId] ?: g.platformId
+            if (rpid !in selectedPlats) return@filter false
+            val gs = gameGenresMap[g.id].orEmpty()
+            if (gs.isEmpty()) allGenresSelected else gs.any { it in selectedGenres }
+        }
+    }
+
+    @Composable
+    fun platformsPanel(modifier: Modifier = Modifier) {
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(s.randomDlgPlatforms, color = EasyTextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = { selectedPlats = rootPlatforms.map { it.id }.toSet() },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.height(28.dp)
+                    ) {
+                        Text(s.randomSelectAll, color = EasyAccent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(
+                        onClick = { selectedPlats = emptySet() },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.height(28.dp)
+                    ) {
+                        Text(s.randomSelectNone, color = EasyTextSecondary, fontSize = 11.5.sp)
+                    }
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = EasyBg.copy(alpha = 0.65f),
+                border = BorderStroke(if (activeZone == 0) 1.5.dp else 1.dp, if (activeZone == 0) EasyAccent else Color.White.copy(alpha = 0.1f)),
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = if (isLandscape) 145.dp else 155.dp),
+                    contentPadding = PaddingValues(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    items(rootPlatforms, key = { it.id }) { p ->
+                        val checked = p.id in selectedPlats
+                        val cnt = platCounts[p.id] ?: 0
+                        val itemInteraction = remember { MutableInteractionSource() }
+                        val isFocused by itemInteraction.collectIsFocusedAsState()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(if (p.id == rootPlatforms.firstOrNull()?.id) Modifier.focusRequester(platsFocusRequester) else Modifier)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (isFocused) EasySurfaceVariant else Color.Transparent)
+                                .clickable(
+                                    interactionSource = itemInteraction,
+                                    indication = LocalIndication.current
+                                ) {
+                                    activeZone = 0
+                                    selectedPlats = if (checked) selectedPlats - p.id else selectedPlats + p.id
+                                }
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { c ->
+                                    selectedPlats = if (c) selectedPlats + p.id else selectedPlats - p.id
+                                },
+                                modifier = Modifier.size(30.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "${p.name} ($cnt)",
+                                color = EasyTextPrimary,
+                                fontSize = 12.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun genresPanel(modifier: Modifier = Modifier) {
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(s.randomDlgGenres, color = EasyTextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = { selectedGenres = availableGenres.map { it.first }.toSet() },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.height(28.dp)
+                    ) {
+                        Text(s.randomSelectAllM, color = EasyAccent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(
+                        onClick = { selectedGenres = emptySet() },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.height(28.dp)
+                    ) {
+                        Text(s.randomSelectNoneM, color = EasyTextSecondary, fontSize = 11.5.sp)
+                    }
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = EasyBg.copy(alpha = 0.65f),
+                border = BorderStroke(if (activeZone == 1) 1.5.dp else 1.dp, if (activeZone == 1) EasyAccent else Color.White.copy(alpha = 0.1f)),
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
+            ) {
+                if (availableGenres.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(90.dp)
+                            .focusRequester(genresFocusRequester),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(s.randomDlgEmpty, color = EasyTextSecondary, fontSize = 12.sp)
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = if (isLandscape) 145.dp else 155.dp),
+                        contentPadding = PaddingValues(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        items(availableGenres, key = { it.first }) { (genre, cnt) ->
+                            val checked = genre in selectedGenres
+                            val itemInteraction = remember { MutableInteractionSource() }
+                            val isFocused by itemInteraction.collectIsFocusedAsState()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(if (genre == availableGenres.firstOrNull()?.first) Modifier.focusRequester(genresFocusRequester) else Modifier)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (isFocused) EasySurfaceVariant else Color.Transparent)
+                                    .clickable(
+                                        interactionSource = itemInteraction,
+                                        indication = LocalIndication.current
+                                    ) {
+                                        activeZone = 1
+                                        selectedGenres = if (checked) selectedGenres - genre else selectedGenres + genre
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { c ->
+                                        selectedGenres = if (c) selectedGenres + genre else selectedGenres - genre
+                                    },
+                                    modifier = Modifier.size(30.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "$genre ($cnt)",
+                                    color = EasyTextPrimary,
+                                    fontSize = 12.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun focusZone(zone: Int) {
+        activeZone = zone
+        val target = when (zone) {
+            0 -> platsFocusRequester
+            1 -> genresFocusRequester
+            else -> rollFocusRequester
+        }
+        runCatching { target.requestFocus() }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = EasySurface,
+            modifier = Modifier
+                .fillMaxWidth(if (isLandscape) 0.90f else 0.94f)
+                .widthIn(max = 720.dp)
+                .heightIn(max = (cfg.screenHeightDp * 0.90f).dp)
+                .onPreviewKeyEvent { ev ->
+                    if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (ev.nativeKeyEvent.keyCode) {
+                        android.view.KeyEvent.KEYCODE_BUTTON_R1 -> {
+                            focusZone((activeZone + 1) % 3)
+                            true
+                        }
+                        android.view.KeyEvent.KEYCODE_BUTTON_L1 -> {
+                            focusZone((activeZone + 2) % 3)
+                            true
+                        }
+                        android.view.KeyEvent.KEYCODE_BUTTON_B -> {
+                            onDismiss()
+                            true
+                        }
+                        else -> false
+                    }
+                }
+        ) {
+            Column(
+                modifier = Modifier.padding(if (isLandscape) 12.dp else 16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("🎲", fontSize = 18.sp)
+                    Text(
+                        s.randomDlgTitle,
+                        color = EasyTextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (isLandscape) 16.sp else 17.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "L1/R1: Tab",
+                        color = EasyTextSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+
+                if (isLandscape) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        platformsPanel(Modifier.weight(1f))
+                        genresPanel(Modifier.weight(1f))
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        platformsPanel(Modifier.fillMaxWidth())
+                        genresPanel(Modifier.fillMaxWidth())
+                    }
+                }
+
+                val rollInteraction = remember { MutableInteractionSource() }
+                val rollFocused by rollInteraction.collectIsFocusedAsState()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (matchingGames.isEmpty()) s.randomDlgEmpty else s.randomDlgCount(matchingGames.size),
+                        color = if (matchingGames.isEmpty()) Color(0xFFFF8A8A) else EasyAccent,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(
+                        onClick = onDismiss,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(s.close, color = EasyTextSecondary, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Button(
+                        onClick = {
+                            if (matchingGames.isNotEmpty()) {
+                                onPicked(matchingGames.random())
+                            }
+                        },
+                        enabled = matchingGames.isNotEmpty(),
+                        interactionSource = rollInteraction,
+                        border = if (rollFocused) BorderStroke(2.dp, Color.White) else null,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = EasyAccent, contentColor = Color(0xFF0A0D14)),
+                        modifier = Modifier.focusRequester(rollFocusRequester)
+                    ) {
+                        Text(s.randomDlgRoll, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionFiltersDialog(
+    games: List<GameItem>,
+    initialSortMode: String,
+    initialGenres: Set<String>,
+    onDismiss: () -> Unit,
+    onApply: (sortMode: String, genres: Set<String>) -> Unit
+) {
+    val s = LocalAppStrings.current
+    val cfg = LocalConfiguration.current
+    val isLandscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    var selectedSort by remember(initialSortMode) { mutableStateOf(initialSortMode) }
+    var selectedGenres by remember(initialGenres) { mutableStateOf(initialGenres) }
+
+    val sortFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val genreFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val applyFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    var activeZone by remember { mutableStateOf(2) } // 0 = Sort, 1 = Genre, 2 = Apply button
+
+    LaunchedEffect(Unit) {
+        delay(60)
+        runCatching { applyFocusRequester.requestFocus() }
+    }
+
+    val sortOptions = remember(s) {
+        listOf(
+            "title" to s.sortByTitle,
+            "year" to s.sortYear,
+            "developer" to s.sortDeveloper,
+            "played" to s.sortPlayed,
+            "added" to s.sortAdded
+        )
+    }
+
+    val availableGenres = remember(games) {
+        val counts = mutableMapOf<String, Int>()
+        for (g in games) {
+            g.genre.split(',', ';', '/')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .forEach { genre ->
+                    counts[genre] = (counts[genre] ?: 0) + 1
+                }
+        }
+        counts.entries.sortedBy { it.key.lowercase() }.map { it.key to it.value }
+    }
+
+    fun focusZone(zone: Int) {
+        activeZone = zone
+        val target = when (zone) {
+            0 -> sortFocusRequester
+            1 -> genreFocusRequester
+            else -> applyFocusRequester
+        }
+        runCatching { target.requestFocus() }
+    }
+
+    @Composable
+    fun sortPanel(modifier: Modifier = Modifier) {
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(s.filtersSortTitle, color = EasyTextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = EasyBg.copy(alpha = 0.65f),
+                border = BorderStroke(if (activeZone == 0) 1.5.dp else 1.dp, if (activeZone == 0) EasyAccent else Color.White.copy(alpha = 0.1f)),
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = if (isLandscape) 150.dp else 155.dp),
+                    contentPadding = PaddingValues(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    items(sortOptions, key = { it.first }) { (key, label) ->
+                        val isSelected = selectedSort == key
+                        val itemInteraction = remember { MutableInteractionSource() }
+                        val isFocused by itemInteraction.collectIsFocusedAsState()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(if (key == sortOptions.first().first) Modifier.focusRequester(sortFocusRequester) else Modifier)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    when {
+                                        isFocused -> EasySurfaceVariant
+                                        isSelected -> EasyAccent.copy(alpha = 0.14f)
+                                        else -> Color.Transparent
+                                    }
+                                )
+                                .clickable(
+                                    interactionSource = itemInteraction,
+                                    indication = LocalIndication.current
+                                ) {
+                                    activeZone = 0
+                                    selectedSort = key
+                                }
+                                .padding(horizontal = 6.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.RadioButton(
+                                selected = isSelected,
+                                onClick = {
+                                    activeZone = 0
+                                    selectedSort = key
+                                },
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = label,
+                                color = if (isSelected) EasyAccent else EasyTextPrimary,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                fontSize = 12.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun genrePanel(modifier: Modifier = Modifier) {
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(s.filtersGenreTitle, color = EasyTextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = EasyBg.copy(alpha = 0.65f),
+                border = BorderStroke(if (activeZone == 1) 1.5.dp else 1.dp, if (activeZone == 1) EasyAccent else Color.White.copy(alpha = 0.1f)),
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
+            ) {
+                val entries = remember(availableGenres, s.filtersAllGenres, games.size) {
+                    listOf("" to "${s.filtersAllGenres} (${games.size})") +
+                        availableGenres.map { (g, c) -> g to "$g ($c)" }
+                }
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = if (isLandscape) 150.dp else 155.dp),
+                    contentPadding = PaddingValues(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    items(entries, key = { it.first }) { (key, label) ->
+                        val isSelected = if (key == "") selectedGenres.isEmpty() else selectedGenres.any { it.equals(key, ignoreCase = true) }
+                        val itemInteraction = remember { MutableInteractionSource() }
+                        val isFocused by itemInteraction.collectIsFocusedAsState()
+                        val toggleItem = {
+                            activeZone = 1
+                            if (key == "") {
+                                selectedGenres = emptySet()
+                            } else {
+                                selectedGenres = if (isSelected) {
+                                    selectedGenres.filterNot { it.equals(key, ignoreCase = true) }.toSet()
+                                } else {
+                                    selectedGenres + key
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(if (key == "") Modifier.focusRequester(genreFocusRequester) else Modifier)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    when {
+                                        isFocused -> EasySurfaceVariant
+                                        isSelected -> EasyAccent.copy(alpha = 0.14f)
+                                        else -> Color.Transparent
+                                    }
+                                )
+                                .clickable(
+                                    interactionSource = itemInteraction,
+                                    indication = LocalIndication.current,
+                                    onClick = toggleItem
+                                )
+                                .padding(horizontal = 6.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = isSelected,
+                                onCheckedChange = { toggleItem() },
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = label,
+                                color = if (isSelected) EasyAccent else EasyTextPrimary,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                fontSize = 12.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = EasySurface,
+            modifier = Modifier
+                .fillMaxWidth(if (isLandscape) 0.90f else 0.94f)
+                .widthIn(max = 720.dp)
+                .heightIn(max = (cfg.screenHeightDp * 0.90f).dp)
+                .onPreviewKeyEvent { ev ->
+                    if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (ev.nativeKeyEvent.keyCode) {
+                        android.view.KeyEvent.KEYCODE_BUTTON_R1 -> {
+                            focusZone((activeZone + 1) % 3)
+                            true
+                        }
+                        android.view.KeyEvent.KEYCODE_BUTTON_L1 -> {
+                            focusZone((activeZone + 2) % 3)
+                            true
+                        }
+                        android.view.KeyEvent.KEYCODE_BUTTON_B -> {
+                            onDismiss()
+                            true
+                        }
+                        else -> false
+                    }
+                }
+        ) {
+            Column(
+                modifier = Modifier.padding(if (isLandscape) 12.dp else 16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        s.filtersDlgTitle,
+                        color = EasyTextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (isLandscape) 16.sp else 17.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("L1/R1: Tab", color = EasyTextSecondary, fontSize = 11.sp)
+                }
+
+                if (isLandscape) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        sortPanel(Modifier.weight(1f))
+                        genrePanel(Modifier.weight(1f))
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        sortPanel(Modifier.fillMaxWidth())
+                        genrePanel(Modifier.fillMaxWidth())
+                    }
+                }
+
+                val applyInteraction = remember { MutableInteractionSource() }
+                val applyFocused by applyInteraction.collectIsFocusedAsState()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(s.close, color = EasyTextSecondary, fontSize = 13.sp)
+                    }
+                    TextButton(
+                        onClick = {
+                            selectedSort = "title"
+                            selectedGenres = emptySet()
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(s.filtersReset, color = EasyTextSecondary, fontSize = 13.sp)
+                    }
+                    Button(
+                        onClick = { onApply(selectedSort, selectedGenres) },
+                        interactionSource = applyInteraction,
+                        border = if (applyFocused) BorderStroke(2.dp, Color.White) else null,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = EasyAccent, contentColor = Color(0xFF0A0D14)),
+                        modifier = Modifier.focusRequester(applyFocusRequester)
+                    ) {
+                        Text(s.filtersApply, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun EditGameMetadataDialog(
     game: GameItem,
@@ -5564,6 +6940,153 @@ private fun PlatformActionMenuDialog(
 }
 
 @Composable
+private fun AndroidAppDrawerPickerDialog(
+    initialSelectedPackages: Set<String>,
+    onDismiss: () -> Unit,
+    onConfirm: (Set<String>) -> Unit
+) {
+    val context = LocalContext.current
+    var search by remember { mutableStateOf("") }
+    var installedApps by remember { mutableStateOf(cachedInstalledApps ?: emptyList()) }
+    var selected by remember(initialSelectedPackages) { mutableStateOf(initialSelectedPackages) }
+
+    LaunchedEffect(context) {
+        if (cachedInstalledApps == null) {
+            val loaded = withContext(Dispatchers.IO) {
+                queryInstalledLauncherApps(context)
+            }
+            cachedInstalledApps = loaded
+            installedApps = loaded
+        }
+    }
+
+    val filtered = remember(installedApps, search) {
+        val q = search.trim()
+        val list = if (q.isEmpty()) installedApps else installedApps.filter {
+            it.label.contains(q, ignoreCase = true) || it.packageName.contains(q, ignoreCase = true)
+        }
+        list.sortedWith(compareByDescending<InstalledAppInfo> { it.packageName in selected }.thenBy { it.label.lowercase() })
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = EasySurface,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Seleziona app Android", color = EasyTextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text(
+                    "Selezionate: ${selected.size}",
+                    color = EasyAccent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    placeholder = { Text("Cerca app o package...", color = EasyTextSecondary, fontSize = 13.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (installedApps.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(120.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = EasyAccent, modifier = Modifier.size(28.dp))
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(filtered, key = { it.packageName }) { app ->
+                            val isChecked = app.packageName in selected
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isChecked) EasySurfaceVariant else EasyBg.copy(alpha = 0.55f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isChecked) EasyAccent.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.06f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selected = if (isChecked) selected - app.packageName else selected + app.packageName
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    if (app.icon != null) {
+                                        Image(
+                                            bitmap = app.icon,
+                                            contentDescription = app.label,
+                                            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp))
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Default.SportsEsports,
+                                            contentDescription = null,
+                                            tint = EasyAccent,
+                                            modifier = Modifier.size(28.dp)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = app.label,
+                                            color = EasyTextPrimary,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = app.packageName,
+                                            color = EasyTextSecondary,
+                                            fontSize = 10.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Checkbox(
+                                        checked = isChecked,
+                                        onCheckedChange = { checked ->
+                                            selected = if (checked) selected + app.packageName else selected - app.packageName
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(selected) },
+                colors = ButtonDefaults.buttonColors(containerColor = EasyAccent, contentColor = Color(0xFF0A0D14))
+            ) {
+                Text("Salva (${selected.size})", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Annulla", color = EasyTextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
 private fun PlatformEditorDialog(
     initial: PlatformItem?,
     onDismiss: () -> Unit,
@@ -6010,6 +7533,8 @@ private fun PlatformEditorDialog(
         }
     }
 
+    val isAndroidAppsMode = emulatorPackage == "android.app" || selectedPreset?.emulatorPackage == "android.app"
+
     val doSave = {
         val parsedExts = extensionsText
             .split(',', ';', ' ')
@@ -6070,14 +7595,32 @@ private fun PlatformEditorDialog(
                         ) {
                             presetSelectorSection()
                             iconAndNameSection()
-                            extensionsSection()
+                            if (!isAndroidAppsMode) {
+                                extensionsSection()
+                            }
                         }
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            romFolderSection()
-                            emulatorSection()
+                            if (isAndroidAppsMode) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = EasySurfaceVariant,
+                                    border = BorderStroke(1.dp, Color(0xFF3DDC84).copy(alpha = 0.45f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Piattaforma App Android: premi Salva per scegliere dal drawer quali app o giochi installati sul dispositivo inserire.",
+                                        color = EasyTextSecondary,
+                                        fontSize = 13.sp,
+                                        modifier = Modifier.padding(12.dp)
+                                    )
+                                }
+                            } else {
+                                romFolderSection()
+                                emulatorSection()
+                            }
                         }
                     }
                     Row(
@@ -6120,9 +7663,25 @@ private fun PlatformEditorDialog(
                     modeChipsSection()
                     presetSelectorSection()
                     iconAndNameSection()
-                    extensionsSection()
-                    romFolderSection()
-                    emulatorSection()
+                    if (isAndroidAppsMode) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = EasySurfaceVariant,
+                            border = BorderStroke(1.dp, Color(0xFF3DDC84).copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Piattaforma App Android: premi Salva per scegliere dal drawer quali app o giochi installati sul dispositivo inserire.",
+                                color = EasyTextSecondary,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    } else {
+                        extensionsSection()
+                        romFolderSection()
+                        emulatorSection()
+                    }
                 }
             },
             confirmButton = {
