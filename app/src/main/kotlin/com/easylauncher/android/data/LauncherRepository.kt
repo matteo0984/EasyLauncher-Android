@@ -109,7 +109,10 @@ class LauncherRepository(private val context: Context? = null) {
                         playCount = o.optInt("playCount", 0),
                         playTimeSeconds = o.optLong("playTimeSeconds", 0L),
                         extraDiscs = extraDiscs,
-                        isHidden = o.optBoolean("isHidden", false)
+                        isHidden = o.optBoolean("isHidden", false),
+                        raGameId = if (o.has("raGameId") && !o.isNull("raGameId")) o.optInt("raGameId") else null,
+                        raAchievementsTotal = o.optInt("raAchievementsTotal", 0),
+                        raAchievementsUnlocked = o.optInt("raAchievementsUnlocked", 0)
                     )
                 }
                 val akObj = root.optJSONObject("apiKeys")
@@ -120,7 +123,9 @@ class LauncherRepository(private val context: Context? = null) {
                         screenScraperPassword = akObj.optString("screenScraperPassword", ""),
                         igdbClientId = akObj.optString("igdbClientId", ""),
                         igdbClientSecret = akObj.optString("igdbClientSecret", ""),
-                        steamGridKey = akObj.optString("steamGridKey", "")
+                        steamGridKey = akObj.optString("steamGridKey", ""),
+                        raUsername = akObj.optString("raUsername", ""),
+                        raApiKey = akObj.optString("raApiKey", "")
                     )
                 } else ScrapingApiKeys()
                 val sortModeStr = root.optString("platformSortMode", PlatformSortMode.ALPHABETICAL.name)
@@ -225,6 +230,9 @@ class LauncherRepository(private val context: Context? = null) {
                         put("playCount", g.playCount)
                         put("playTimeSeconds", g.playTimeSeconds)
                         if (g.isHidden) put("isHidden", true)
+                        if (g.raGameId != null) put("raGameId", g.raGameId)
+                        if (g.raAchievementsTotal > 0) put("raAchievementsTotal", g.raAchievementsTotal)
+                        if (g.raAchievementsUnlocked > 0) put("raAchievementsUnlocked", g.raAchievementsUnlocked)
                         if (g.extraDiscs.isNotEmpty()) {
                             put("extraDiscs", JSONArray().apply {
                                 g.extraDiscs.forEach { d ->
@@ -262,6 +270,8 @@ class LauncherRepository(private val context: Context? = null) {
                     put("igdbClientId", st.apiKeys.igdbClientId)
                     put("igdbClientSecret", st.apiKeys.igdbClientSecret)
                     put("steamGridKey", st.apiKeys.steamGridKey)
+                    put("raUsername", st.apiKeys.raUsername)
+                    put("raApiKey", st.apiKeys.raApiKey)
                 }
             )
             file.writeText(root.toString())
@@ -999,6 +1009,22 @@ class LauncherRepository(private val context: Context? = null) {
             cur.copy(
                 games = cur.games.map { g ->
                     if (g.id == gameId) g.copy(isHidden = hidden) else g
+                }
+            )
+        }
+    }
+
+    fun updateGameRetroAchievements(gameId: Long, raGameId: Int, total: Int, unlocked: Int) {
+        updateAndPersist { cur ->
+            cur.copy(
+                games = cur.games.map { g ->
+                    if (g.id == gameId) {
+                        g.copy(
+                            raGameId = raGameId,
+                            raAchievementsTotal = total,
+                            raAchievementsUnlocked = unlocked
+                        )
+                    } else g
                 }
             )
         }

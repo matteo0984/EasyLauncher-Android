@@ -199,7 +199,24 @@ data class AppStrings(
     val listModeLabel: String,
     val gridModeLabel: String,
     val selectAndroidAppTitle: String,
-    val searchAppPlaceholder: String
+    val searchAppPlaceholder: String,
+    val raTitle: String,
+    val raSyncBtn: String,
+    val raViewBtn: String,
+    val raNotConfigured: String,
+    val raNotFound: String,
+    val raSyncing: String,
+    val raProgressFmt: (Int, Int, Int) -> String,
+    val raUnlockedLabel: String,
+    val raLockedLabel: String,
+    val raPointsFmt: (Int) -> String,
+    val raSettingsSub: String,
+    val raSettingsHint: String,
+    val raGetKeyLink: String,
+    val raUsernameLabel: String,
+    val raApiKeyLabel: String,
+    val darkThemeSub: String,
+    val lightThemeSub: String
 )
 
 private val stringsEn = AppStrings(
@@ -398,7 +415,24 @@ private val stringsEn = AppStrings(
     listModeLabel = "List",
     gridModeLabel = "Grid",
     selectAndroidAppTitle = "Select Android app",
-    searchAppPlaceholder = "Search app or package..."
+    searchAppPlaceholder = "Search app or package...",
+    raTitle = "RetroAchievements",
+    raSyncBtn = "Sync RA",
+    raViewBtn = "Achievements",
+    raNotConfigured = "Configure your RetroAchievements username and Web API Key in Settings → RetroAchievements.",
+    raNotFound = "No RetroAchievements set found for this game.",
+    raSyncing = "Syncing...",
+    raProgressFmt = { u, t, p -> "$u / $t ($p%)" },
+    raUnlockedLabel = "Unlocked",
+    raLockedLabel = "Locked",
+    raPointsFmt = { pts -> "$pts pts" },
+    raSettingsSub = "Username and Web API Key",
+    raSettingsHint = "Enter your RetroAchievements username and personal Web API Key (not your account password).",
+    raGetKeyLink = "Get Web API Key on retroachievements.org →",
+    raUsernameLabel = "RetroAchievements Username",
+    raApiKeyLabel = "RetroAchievements Web API Key",
+    darkThemeSub = "Dark background optimized for OLED screens",
+    lightThemeSub = "Bright high-contrast interface"
 )
 
 private val stringsIt = AppStrings(
@@ -597,7 +631,24 @@ private val stringsIt = AppStrings(
     listModeLabel = "Lista",
     gridModeLabel = "Griglia",
     selectAndroidAppTitle = "Seleziona app Android",
-    searchAppPlaceholder = "Cerca app o package..."
+    searchAppPlaceholder = "Cerca app o package...",
+    raTitle = "RetroAchievements",
+    raSyncBtn = "Sincronizza RA",
+    raViewBtn = "Obiettivi",
+    raNotConfigured = "Inserisci Username e Web API Key di RetroAchievements in Impostazioni → RetroAchievements.",
+    raNotFound = "Nessun set RetroAchievements trovato per questo gioco.",
+    raSyncing = "Sincronizzazione...",
+    raProgressFmt = { u, t, p -> "$u / $t ($p%)" },
+    raUnlockedLabel = "Sbloccato",
+    raLockedLabel = "Bloccato",
+    raPointsFmt = { pts -> "$pts pt" },
+    raSettingsSub = "Nome utente e Web API Key",
+    raSettingsHint = "Inserisci il tuo nome utente RetroAchievements e la tua Web API Key personale (non la password dell'account).",
+    raGetKeyLink = "Ottieni Web API Key su retroachievements.org →",
+    raUsernameLabel = "Username RetroAchievements",
+    raApiKeyLabel = "Web API Key RetroAchievements",
+    darkThemeSub = "Sfondo scuro ottimizzato per schermi OLED",
+    lightThemeSub = "Interfaccia luminosa ad alto contrasto"
 )
 
 private val stringsFr = AppStrings(
@@ -796,7 +847,24 @@ private val stringsFr = AppStrings(
     listModeLabel = "Liste",
     gridModeLabel = "Grille",
     selectAndroidAppTitle = "Sélectionner une app Android",
-    searchAppPlaceholder = "Rechercher une app ou un package..."
+    searchAppPlaceholder = "Rechercher une app ou un package...",
+    raTitle = "RetroAchievements",
+    raSyncBtn = "Synchro RA",
+    raViewBtn = "Succès",
+    raNotConfigured = "Configurez votre nom d'utilisateur et clé API RetroAchievements dans Paramètres → RetroAchievements.",
+    raNotFound = "Aucun set RetroAchievements trouvé pour ce jeu.",
+    raSyncing = "Synchronisation...",
+    raProgressFmt = { u, t, p -> "$u / $t ($p%)" },
+    raUnlockedLabel = "Débloqué",
+    raLockedLabel = "Verrouillé",
+    raPointsFmt = { pts -> "$pts pts" },
+    raSettingsSub = "Nom d'utilisateur et clé API Web",
+    raSettingsHint = "Entrez votre nom d'utilisateur RetroAchievements et votre clé API Web personnelle (pas votre mot de passe).",
+    raGetKeyLink = "Obtenir la clé API Web sur retroachievements.org →",
+    raUsernameLabel = "Nom d'utilisateur RetroAchievements",
+    raApiKeyLabel = "Clé API Web RetroAchievements",
+    darkThemeSub = "Fond sombre optimisé pour écrans OLED",
+    lightThemeSub = "Interface lumineuse à haut contraste"
 )
 
 private val stringsEs = AppStrings(
@@ -995,7 +1063,24 @@ private val stringsEs = AppStrings(
     listModeLabel = "Lista",
     gridModeLabel = "Cuadrícula",
     selectAndroidAppTitle = "Seleccionar app Android",
-    searchAppPlaceholder = "Buscar app o paquete..."
+    searchAppPlaceholder = "Buscar app o paquete...",
+    raTitle = "RetroAchievements",
+    raSyncBtn = "Sincronizar RA",
+    raViewBtn = "Logros",
+    raNotConfigured = "Configura tu usuario y clave API de RetroAchievements en Ajustes → RetroAchievements.",
+    raNotFound = "No se encontró ningún set de RetroAchievements para este juego.",
+    raSyncing = "Sincronizando...",
+    raProgressFmt = { u, t, p -> "$u / $t ($p%)" },
+    raUnlockedLabel = "Desbloqueado",
+    raLockedLabel = "Bloqueado",
+    raPointsFmt = { pts -> "$pts pts" },
+    raSettingsSub = "Usuario y clave API Web",
+    raSettingsHint = "Introduce tu nombre de usuario de RetroAchievements y tu clave API Web personal (no la contraseña de tu cuenta).",
+    raGetKeyLink = "Obtener clave API Web en retroachievements.org →",
+    raUsernameLabel = "Usuario RetroAchievements",
+    raApiKeyLabel = "Clave API Web RetroAchievements",
+    darkThemeSub = "Fondo oscuro optimizado para pantallas OLED",
+    lightThemeSub = "Interfaz luminosa de alto contraste"
 )
 
 private val stringsDe = AppStrings(
@@ -1194,7 +1279,24 @@ private val stringsDe = AppStrings(
     listModeLabel = "Liste",
     gridModeLabel = "Raster",
     selectAndroidAppTitle = "Android-App auswählen",
-    searchAppPlaceholder = "App oder Paket suchen..."
+    searchAppPlaceholder = "App oder Paket suchen...",
+    raTitle = "RetroAchievements",
+    raSyncBtn = "RA-Sync",
+    raViewBtn = "Erfolge",
+    raNotConfigured = "RetroAchievements-Benutzername und Web-API-Schlüssel unter Einstellungen → RetroAchievements eintragen.",
+    raNotFound = "Kein RetroAchievements-Set für dieses Spiel gefunden.",
+    raSyncing = "Synchronisiere...",
+    raProgressFmt = { u, t, p -> "$u / $t ($p%)" },
+    raUnlockedLabel = "Freigeschaltet",
+    raLockedLabel = "Gesperrt",
+    raPointsFmt = { pts -> "$pts Pkt" },
+    raSettingsSub = "Benutzername und Web-API-Schlüssel",
+    raSettingsHint = "Gib deinen RetroAchievements-Benutzernamen und deinen persönlichen Web-API-Schlüssel ein (nicht dein Kontopasswort).",
+    raGetKeyLink = "Web-API-Schlüssel auf retroachievements.org →",
+    raUsernameLabel = "RetroAchievements-Benutzername",
+    raApiKeyLabel = "RetroAchievements-Web-API-Schlüssel",
+    darkThemeSub = "Dunkler Hintergrund, optimiert für OLED-Displays",
+    lightThemeSub = "Helle Oberfläche mit hohem Kontrast"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

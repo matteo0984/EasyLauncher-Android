@@ -175,10 +175,31 @@ data class GameItem(
     val playCount: Int = 0,
     val playTimeSeconds: Long = 0L,
     val extraDiscs: List<DiscEntry> = emptyList(),
-    val isHidden: Boolean = false
+    val isHidden: Boolean = false,
+    val raGameId: Int? = null,
+    val raAchievementsTotal: Int = 0,
+    val raAchievementsUnlocked: Int = 0
 ) {
     val isFavorite: Boolean get() = favoriteFolderIds.isNotEmpty()
 }
+
+data class RaAchievementItem(
+    val id: Int,
+    val title: String,
+    val description: String,
+    val points: Int,
+    val unlocked: Boolean,
+    val dateEarned: String = "",
+    val order: Int = 0
+)
+
+data class RaGameProgress(
+    val raGameId: Int,
+    val title: String,
+    val total: Int,
+    val unlocked: Int,
+    val achievements: List<RaAchievementItem>
+)
 
 data class ScrapingApiKeys(
     val theGamesDbKey: String = "",
@@ -186,7 +207,9 @@ data class ScrapingApiKeys(
     val screenScraperPassword: String = "",
     val igdbClientId: String = "",
     val igdbClientSecret: String = "",
-    val steamGridKey: String = ""
+    val steamGridKey: String = "",
+    val raUsername: String = "",
+    val raApiKey: String = ""
 ) {
     fun configuredExtraCount(): Int {
         var count = 0
@@ -196,6 +219,8 @@ data class ScrapingApiKeys(
         if (steamGridKey.isNotBlank()) count++
         return count
     }
+
+    fun hasRetroAchievements(): Boolean = raUsername.isNotBlank() && raApiKey.isNotBlank()
 }
 
 data class RetroArchCorePreset(
