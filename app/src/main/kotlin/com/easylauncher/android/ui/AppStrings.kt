@@ -216,7 +216,15 @@ data class AppStrings(
     val raUsernameLabel: String,
     val raApiKeyLabel: String,
     val darkThemeSub: String,
-    val lightThemeSub: String
+    val lightThemeSub: String,
+    val appDrawerBtn: String,
+    val appDrawerTitle: String,
+    val sortRecent: String,
+    val statusLabel: String,
+    val statusNone: String,
+    val statusToPlay: String,
+    val statusInProgress: String,
+    val statusCompleted: String
 )
 
 private val stringsEn = AppStrings(
@@ -432,7 +440,15 @@ private val stringsEn = AppStrings(
     raUsernameLabel = "RetroAchievements Username",
     raApiKeyLabel = "RetroAchievements Web API Key",
     darkThemeSub = "Dark background optimized for OLED screens",
-    lightThemeSub = "Bright high-contrast interface"
+    lightThemeSub = "Bright high-contrast interface",
+    appDrawerBtn = "Apps",
+    appDrawerTitle = "All Android Apps",
+    sortRecent = "Recently played",
+    statusLabel = "Status",
+    statusNone = "Not set",
+    statusToPlay = "To play",
+    statusInProgress = "In progress",
+    statusCompleted = "Completed"
 )
 
 private val stringsIt = AppStrings(
@@ -648,7 +664,15 @@ private val stringsIt = AppStrings(
     raUsernameLabel = "Username RetroAchievements",
     raApiKeyLabel = "Web API Key RetroAchievements",
     darkThemeSub = "Sfondo scuro ottimizzato per schermi OLED",
-    lightThemeSub = "Interfaccia luminosa ad alto contrasto"
+    lightThemeSub = "Interfaccia luminosa ad alto contrasto",
+    appDrawerBtn = "App",
+    appDrawerTitle = "Tutte le app Android",
+    sortRecent = "Giocati di recente",
+    statusLabel = "Stato",
+    statusNone = "Non impostato",
+    statusToPlay = "Da giocare",
+    statusInProgress = "In corso",
+    statusCompleted = "Completato"
 )
 
 private val stringsFr = AppStrings(
@@ -864,7 +888,15 @@ private val stringsFr = AppStrings(
     raUsernameLabel = "Nom d'utilisateur RetroAchievements",
     raApiKeyLabel = "Clé API Web RetroAchievements",
     darkThemeSub = "Fond sombre optimisé pour écrans OLED",
-    lightThemeSub = "Interface lumineuse à haut contraste"
+    lightThemeSub = "Interface lumineuse à haut contraste",
+    appDrawerBtn = "Apps",
+    appDrawerTitle = "Toutes les apps Android",
+    sortRecent = "Joués récemment",
+    statusLabel = "Statut",
+    statusNone = "Non défini",
+    statusToPlay = "À jouer",
+    statusInProgress = "En cours",
+    statusCompleted = "Terminé"
 )
 
 private val stringsEs = AppStrings(
@@ -1080,7 +1112,15 @@ private val stringsEs = AppStrings(
     raUsernameLabel = "Usuario RetroAchievements",
     raApiKeyLabel = "Clave API Web RetroAchievements",
     darkThemeSub = "Fondo oscuro optimizado para pantallas OLED",
-    lightThemeSub = "Interfaz luminosa de alto contraste"
+    lightThemeSub = "Interfaz luminosa de alto contraste",
+    appDrawerBtn = "Apps",
+    appDrawerTitle = "Todas las apps Android",
+    sortRecent = "Jugados recientemente",
+    statusLabel = "Estado",
+    statusNone = "Sin definir",
+    statusToPlay = "Por jugar",
+    statusInProgress = "En curso",
+    statusCompleted = "Completado"
 )
 
 private val stringsDe = AppStrings(
@@ -1296,7 +1336,15 @@ private val stringsDe = AppStrings(
     raUsernameLabel = "RetroAchievements-Benutzername",
     raApiKeyLabel = "RetroAchievements-Web-API-Schlüssel",
     darkThemeSub = "Dunkler Hintergrund, optimiert für OLED-Displays",
-    lightThemeSub = "Helle Oberfläche mit hohem Kontrast"
+    lightThemeSub = "Helle Oberfläche mit hohem Kontrast",
+    appDrawerBtn = "Apps",
+    appDrawerTitle = "Alle Android-Apps",
+    sortRecent = "Zuletzt gespielt",
+    statusLabel = "Status",
+    statusNone = "Nicht festgelegt",
+    statusToPlay = "Zu spielen",
+    statusInProgress = "Läuft",
+    statusCompleted = "Abgeschlossen"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

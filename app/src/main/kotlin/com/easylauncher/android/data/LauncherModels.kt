@@ -16,6 +16,13 @@ enum class ControllerButtonLayout {
     NONE
 }
 
+enum class GameStatus {
+    NONE,
+    TO_PLAY,
+    IN_PROGRESS,
+    COMPLETED
+}
+
 enum class ControllerAction(val defaultKeyCode: Int) {
     CONFIRM(android.view.KeyEvent.KEYCODE_BUTTON_A),
     BACK(android.view.KeyEvent.KEYCODE_BUTTON_B),
@@ -178,7 +185,9 @@ data class GameItem(
     val isHidden: Boolean = false,
     val raGameId: Int? = null,
     val raAchievementsTotal: Int = 0,
-    val raAchievementsUnlocked: Int = 0
+    val raAchievementsUnlocked: Int = 0,
+    val status: GameStatus = GameStatus.NONE,
+    val lastPlayedAt: Long = 0L
 ) {
     val isFavorite: Boolean get() = favoriteFolderIds.isNotEmpty()
 }

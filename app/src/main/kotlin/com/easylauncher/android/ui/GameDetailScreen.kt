@@ -209,6 +209,7 @@ internal fun GameDetailScreen(
     onToggleFavorite: () -> Unit,
     onUpdateDescription: (String) -> Unit = {},
     onResetStats: () -> Unit = {},
+    onUpdateStatus: (com.easylauncher.android.data.GameStatus) -> Unit = {},
     onUpdateRetroAchievements: (Int, Int, Int) -> Unit = { _, _, _ -> },
     onLaunch: (String?) -> Unit
 ) {
@@ -222,6 +223,25 @@ internal fun GameDetailScreen(
     var showRaDialog by remember(game.id) { mutableStateOf(false) }
     var raErrorMsg by remember(game.id) { mutableStateOf<String?>(null) }
     var showRaNotConfigured by remember(game.id) { mutableStateOf(false) }
+    LaunchedEffect(game.id, apiKeys.raUsername, apiKeys.raApiKey) {
+        if (apiKeys.hasRetroAchievements() && platform?.shortCode != "AND" && game.raAchievementsTotal == 0 && !isSyncingRa) {
+            isSyncingRa = true
+            val res = com.easylauncher.android.data.RetroAchievementsClient.fetchGameProgress(
+                context = context,
+                username = apiKeys.raUsername,
+                apiKey = apiKeys.raApiKey,
+                platformName = platform?.name.orEmpty(),
+                title = game.title,
+                romUri = game.romUri,
+                knownRaId = game.raGameId
+            )
+            isSyncingRa = false
+            if (res != null) {
+                raProgress = res
+                onUpdateRetroAchievements(res.raGameId, res.total, res.unlocked)
+            }
+        }
+    }
     var selectedDiscIdx by remember(game.id) { mutableStateOf(0) }
     val selectedDiscUri = game.extraDiscs.getOrNull(selectedDiscIdx)?.uri
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -378,6 +398,42 @@ internal fun GameDetailScreen(
                 detailRow(s.genreLabel, cleanGenre ?: "-")
                 detailRow(s.yearLabel, game.releaseYear.ifBlank { "-" })
                 detailRow(s.developerLabel, game.developer.ifBlank { "-" })
+                val statusText = when (game.status) {
+                    com.easylauncher.android.data.GameStatus.NONE -> s.statusNone
+                    com.easylauncher.android.data.GameStatus.TO_PLAY -> s.statusToPlay
+                    com.easylauncher.android.data.GameStatus.IN_PROGRESS -> s.statusInProgress
+                    com.easylauncher.android.data.GameStatus.COMPLETED -> s.statusCompleted
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(s.statusLabel, color = EasyTextSecondary, fontSize = 13.sp)
+                    Surface(
+                        color = if (game.status != com.easylauncher.android.data.GameStatus.NONE) EasyAccent.copy(alpha = 0.16f) else EasySurfaceVariant,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (game.status != com.easylauncher.android.data.GameStatus.NONE) EasyAccent.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.12f)
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                val entries = com.easylauncher.android.data.GameStatus.entries
+                                val next = entries[(entries.indexOf(game.status) + 1) % entries.size]
+                                onUpdateStatus(next)
+                            }
+                    ) {
+                        Text(
+                            text = statusText,
+                            color = if (game.status != com.easylauncher.android.data.GameStatus.NONE) EasyAccent else EasyTextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
+                    }
+                }
                 detailRow(s.playsLabel, if (game.playCount > 0) "${game.playCount}" else "-")
                 detailRow(s.playTimeLabel, formatPlayTime(game.playTimeSeconds))
                 val hasStats = game.playCount > 0 || game.playTimeSeconds > 0L

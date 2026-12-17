@@ -369,6 +369,8 @@ internal fun EasyTopBar(
     onFiltersClick: () -> Unit = {},
     showRandom: Boolean = false,
     onRandomClick: () -> Unit = {},
+    showAppDrawer: Boolean = false,
+    onAppDrawerClick: () -> Unit = {},
     showNewFavFolder: Boolean,
     showViewToggle: Boolean,
     isListView: Boolean,
@@ -785,6 +787,34 @@ internal fun EasyTopBar(
                     viewModeToggle()
                     zoomControls()
                     filtersChip()
+                    if (showAppDrawer && isCompactLandscape) {
+                        Row(
+                            modifier = Modifier
+                                .height(28.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(pillBg)
+                                .border(1.dp, pillBorder, RoundedCornerShape(8.dp))
+                                .clickable(onClick = onAppDrawerClick)
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.GridView,
+                                contentDescription = s.appDrawerTitle,
+                                tint = badgeAccent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = s.appDrawerBtn,
+                                color = EasyTextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                     if (showRandom) {
                         Row(
                             modifier = Modifier
@@ -905,6 +935,36 @@ internal fun EasyTopBar(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     logoAndTitle(Modifier.weight(1f))
+                    if (showAppDrawer && isCompactLandscape) {
+                        Row(
+                            modifier = Modifier
+                                .height(30.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(pillBg)
+                                .border(1.dp, pillBorder, RoundedCornerShape(8.dp))
+                                .clickable(onClick = onAppDrawerClick)
+                                .padding(horizontal = if (isCompactLandscape) 7.dp else 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.GridView,
+                                contentDescription = s.appDrawerTitle,
+                                tint = badgeAccent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            if (!isCompactLandscape) {
+                                Text(
+                                    text = s.appDrawerBtn,
+                                    color = EasyTextPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
                     if (showRandom) {
                         Row(
                             modifier = Modifier
@@ -966,7 +1026,7 @@ internal fun EasyTopBar(
                         )
                     }
                 }
-                if (showZoom || showViewToggle || showFilters) {
+                if (showZoom || showViewToggle || showFilters || (showAppDrawer && !isLandscape)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -974,6 +1034,34 @@ internal fun EasyTopBar(
                         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (showAppDrawer && !isLandscape) {
+                            Row(
+                                modifier = Modifier
+                                    .height(28.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(pillBg)
+                                    .border(1.dp, pillBorder, RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onAppDrawerClick)
+                                    .padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.GridView,
+                                    contentDescription = s.appDrawerTitle,
+                                    tint = badgeAccent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = s.appDrawerBtn,
+                                    color = EasyTextPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
                         viewModeToggle()
                         zoomControls()
                         filtersChip()

@@ -671,6 +671,11 @@ internal fun SectionGridScreen(
             gameGenres.any { gg -> filterGenres.any { sel -> gg.equals(sel, ignoreCase = true) } }
         }
         when (gameSortMode) {
+            "recent" -> genreFiltered.sortedWith(
+                compareByDescending<GameItem> { it.lastPlayedAt }
+                    .thenByDescending { it.playCount }
+                    .thenBy { it.title.lowercase() }
+            )
             "year" -> genreFiltered.sortedWith(
                 compareByDescending<GameItem> { it.releaseYear.trim().toIntOrNull() ?: 0 }
                     .thenBy { it.title.lowercase() }
@@ -1522,6 +1527,25 @@ internal fun GameCoverCard(
                             .align(Alignment.Center)
                             .padding(horizontal = 8.dp)
                     )
+                }
+                if (game.raAchievementsTotal > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(5.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xC20B101B))
+                            .border(1.dp, EasyAccent.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "🏆 ${game.raAchievementsUnlocked}/${game.raAchievementsTotal}",
+                            color = EasyAccent,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                 }
                 if (game.isFavorite) {
                     Icon(

@@ -112,7 +112,10 @@ class LauncherRepository(private val context: Context? = null) {
                         isHidden = o.optBoolean("isHidden", false),
                         raGameId = if (o.has("raGameId") && !o.isNull("raGameId")) o.optInt("raGameId") else null,
                         raAchievementsTotal = o.optInt("raAchievementsTotal", 0),
-                        raAchievementsUnlocked = o.optInt("raAchievementsUnlocked", 0)
+                        raAchievementsUnlocked = o.optInt("raAchievementsUnlocked", 0),
+                        status = runCatching { GameStatus.valueOf(o.optString("status", GameStatus.NONE.name)) }
+                            .getOrDefault(GameStatus.NONE),
+                        lastPlayedAt = o.optLong("lastPlayedAt", 0L)
                     )
                 }
                 val akObj = root.optJSONObject("apiKeys")
@@ -233,6 +236,8 @@ class LauncherRepository(private val context: Context? = null) {
                         if (g.raGameId != null) put("raGameId", g.raGameId)
                         if (g.raAchievementsTotal > 0) put("raAchievementsTotal", g.raAchievementsTotal)
                         if (g.raAchievementsUnlocked > 0) put("raAchievementsUnlocked", g.raAchievementsUnlocked)
+                        if (g.status != GameStatus.NONE) put("status", g.status.name)
+                        if (g.lastPlayedAt > 0L) put("lastPlayedAt", g.lastPlayedAt)
                         if (g.extraDiscs.isNotEmpty()) {
                             put("extraDiscs", JSONArray().apply {
                                 g.extraDiscs.forEach { d ->
@@ -977,7 +982,7 @@ class LauncherRepository(private val context: Context? = null) {
         updateAndPersist { cur ->
             cur.copy(
                 games = cur.games.map { g ->
-                    if (g.id == gameId) g.copy(playCount = g.playCount + 1) else g
+                    if (g.id == gameId) g.copy(playCount = g.playCount + 1, lastPlayedAt = System.currentTimeMillis()) else g
                 }
             )
         }
@@ -1009,6 +1014,16 @@ class LauncherRepository(private val context: Context? = null) {
             cur.copy(
                 games = cur.games.map { g ->
                     if (g.id == gameId) g.copy(isHidden = hidden) else g
+                }
+            )
+        }
+    }
+
+    fun setGameStatus(gameId: Long, status: GameStatus) {
+        updateAndPersist { cur ->
+            cur.copy(
+                games = cur.games.map { g ->
+                    if (g.id == gameId) g.copy(status = status) else g
                 }
             )
         }

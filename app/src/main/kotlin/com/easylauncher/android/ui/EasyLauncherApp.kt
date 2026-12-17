@@ -273,6 +273,27 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                         repo.recordGamePlayTime(session.first, elapsedSec)
                     }
                     activePlaySession = null
+                    val keys = repo.state.value.apiKeys
+                    if (keys.hasRetroAchievements()) {
+                        val playedGame = repo.state.value.games.firstOrNull { it.id == session.first }
+                        val playedPlat = playedGame?.let { pg -> repo.state.value.platforms.firstOrNull { it.id == pg.platformId } }
+                        if (playedGame != null && playedPlat?.shortCode != "AND") {
+                            scope.launch {
+                                val res = com.easylauncher.android.data.RetroAchievementsClient.fetchGameProgress(
+                                    context = context,
+                                    username = keys.raUsername,
+                                    apiKey = keys.raApiKey,
+                                    platformName = playedPlat?.name.orEmpty(),
+                                    title = playedGame.title,
+                                    romUri = playedGame.romUri,
+                                    knownRaId = playedGame.raGameId
+                                )
+                                if (res != null) {
+                                    repo.updateGameRetroAchievements(playedGame.id, res.raGameId, res.total, res.unlocked)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -284,6 +305,7 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
     var showRaSettingsDialog by remember { mutableStateOf(false) }
     var showHiddenGamesDialog by remember { mutableStateOf(false) }
     var showRandomGameDialog by remember { mutableStateOf(false) }
+    var showAppDrawerDialog by remember { mutableStateOf(false) }
     var gameSortMode by remember { mutableStateOf("title") }
     var filterGenres by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showFiltersDialog by remember { mutableStateOf(false) }
@@ -522,6 +544,8 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                 onFiltersClick = { showFiltersDialog = true },
                 showRandom = screen is LauncherScreen.Platforms,
                 onRandomClick = { showRandomGameDialog = true },
+                showAppDrawer = screen is LauncherScreen.Platforms,
+                onAppDrawerClick = { showAppDrawerDialog = true },
                 showNewFavFolder = (screen as? LauncherScreen.Section)?.let { it.isFavorites && it.favFolderId == null } == true,
                 showViewToggle = screen is LauncherScreen.Section,
                 isListView = isListView,
@@ -674,6 +698,7 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                             onToggleFavorite = { favPickerGameId = game.id },
                             onUpdateDescription = { newDesc -> repo.updateGameDescription(game.id, newDesc) },
                             onResetStats = { repo.resetGamePlayStats(game.id) },
+                            onUpdateStatus = { newStatus -> repo.setGameStatus(game.id, newStatus) },
                             onUpdateRetroAchievements = { raId, total, unlocked ->
                                 repo.updateGameRetroAchievements(game.id, raId, total, unlocked)
                             },
@@ -1164,6 +1189,22 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
             onRestore = { gid -> repo.setGameHidden(gid, false) },
             onRestoreAll = {
                 lib.games.filter { it.isHidden }.forEach { g -> repo.setGameHidden(g.id, false) }
+            }
+        )
+    }
+
+    if (showAppDrawerDialog) {
+        AllAndroidAppsDrawerDialog(
+            onDismiss = { showAppDrawerDialog = false },
+            onLaunchApp = { app ->
+                showAppDrawerDialog = false
+                runCatching {
+                    val launchIntent = context.packageManager.getLaunchIntentForPackage(app.packageName)
+                    if (launchIntent != null) {
+                        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(launchIntent)
+                    }
+                }
             }
         )
     }

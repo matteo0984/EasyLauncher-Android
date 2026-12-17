@@ -12,6 +12,15 @@ val localProps = Properties().apply {
 }
 val ssDevId = (localProps.getProperty("ss.devId") ?: System.getenv("SS_DEV_ID") ?: "").replace("\"", "\\\"")
 val ssDevPassword = (localProps.getProperty("ss.devPassword") ?: System.getenv("SS_DEV_PASSWORD") ?: "").replace("\"", "\\\"")
+val releaseStoreFilePath = localProps.getProperty("release.storeFile") ?: System.getenv("RELEASE_STORE_FILE") ?: ""
+val releaseStorePassword = localProps.getProperty("release.storePassword") ?: System.getenv("RELEASE_STORE_PASSWORD") ?: ""
+val releaseKeyAlias = localProps.getProperty("release.keyAlias") ?: System.getenv("RELEASE_KEY_ALIAS") ?: ""
+val releaseKeyPassword = localProps.getProperty("release.keyPassword") ?: System.getenv("RELEASE_KEY_PASSWORD") ?: ""
+val hasReleaseSigning = releaseStoreFilePath.isNotBlank() &&
+  rootProject.file(releaseStoreFilePath).isFile &&
+  releaseStorePassword.isNotBlank() &&
+  releaseKeyAlias.isNotBlank() &&
+  releaseKeyPassword.isNotBlank()
 
 android {
   namespace = "com.easylauncher.android"
@@ -20,16 +29,31 @@ android {
     applicationId = "com.easylauncher.android"
     minSdk = 26
     targetSdk = 36
-    versionCode = 3
-    versionName = "1.2"
+    versionCode = 4
+    versionName = "1.3"
     buildConfigField("String", "SS_DEV_ID", "\"$ssDevId\"")
     buildConfigField("String", "SS_DEV_PASSWORD", "\"$ssDevPassword\"")
   }
 
+  signingConfigs {
+    if (hasReleaseSigning) {
+      create("release") {
+        storeFile = rootProject.file(releaseStoreFilePath)
+        storePassword = releaseStorePassword
+        keyAlias = releaseKeyAlias
+        keyPassword = releaseKeyPassword
+      }
+    }
+  }
+
   buildTypes {
     release {
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      if (hasReleaseSigning) {
+        signingConfig = signingConfigs.getByName("release")
+      }
     }
   }
   compileOptions {
@@ -63,6 +87,24 @@ val copyEasyLauncherDebugApk = tasks.register("copyEasyLauncherDebugApk") {
 
 tasks.matching { it.name == "assembleDebug" }.configureEach {
   finalizedBy(copyEasyLauncherDebugApk)
+}
+
+val copyEasyLauncherReleaseApk = tasks.register("copyEasyLauncherReleaseApk") {
+  val srcFile = layout.buildDirectory.file("outputs/apk/release/app-release.apk")
+  val dstFile = layout.buildDirectory.file("outputs/apk/release/EasyLauncher-release.apk")
+  inputs.file(srcFile)
+  outputs.file(dstFile)
+  mustRunAfter("packageRelease", "createReleaseApkListingFileRedirect")
+  doLast {
+    val src = srcFile.get().asFile
+    if (src.isFile) {
+      src.copyTo(dstFile.get().asFile, overwrite = true)
+    }
+  }
+}
+
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+  finalizedBy(copyEasyLauncherReleaseApk)
 }
 
 kotlin {

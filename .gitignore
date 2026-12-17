@@ -16,3 +16,6 @@
 .cxx
 local.properties
 *.apk
+keystore/
+*.jks
+*.keystore

@@ -1303,6 +1303,7 @@ internal fun SectionFiltersDialog(
     val sortOptions = remember(s) {
         listOf(
             "title" to s.sortByTitle,
+            "recent" to s.sortRecent,
             "year" to s.sortYear,
             "developer" to s.sortDeveloper,
             "played" to s.sortPlayed,
@@ -2253,6 +2254,151 @@ internal fun PlatformActionMenuDialog(
     )
 }
 
+
+@Composable
+internal fun AllAndroidAppsDrawerDialog(
+    onDismiss: () -> Unit,
+    onLaunchApp: (InstalledAppInfo) -> Unit
+) {
+    val s = LocalAppStrings.current
+    val context = LocalContext.current
+    val cfg = LocalConfiguration.current
+    val isLandscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
+    var search by remember { mutableStateOf("") }
+    var installedApps by remember { mutableStateOf(cachedInstalledApps ?: emptyList()) }
+
+    LaunchedEffect(context) {
+        if (cachedInstalledApps == null) {
+            val loaded = withContext(Dispatchers.IO) {
+                queryInstalledLauncherApps(context)
+            }
+            cachedInstalledApps = loaded
+            installedApps = loaded
+        }
+    }
+
+    val filtered = remember(installedApps, search) {
+        val q = search.trim()
+        val list = if (q.isEmpty()) installedApps else installedApps.filter {
+            it.label.contains(q, ignoreCase = true) || it.packageName.contains(q, ignoreCase = true)
+        }
+        list.sortedBy { it.label.lowercase() }
+    }
+
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            color = EasySurface,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .widthIn(max = if (isLandscape) 700.dp else 460.dp)
+                .heightIn(max = (cfg.screenHeightDp * 0.88f).dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.GridView, contentDescription = null, tint = EasyAccent)
+                    Text(
+                        "${s.appDrawerTitle} (${filtered.size})",
+                        color = EasyTextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    placeholder = { Text(s.searchAppPlaceholder, color = EasyTextSecondary, fontSize = 13.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (installedApps.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(120.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = EasyAccent, modifier = Modifier.size(28.dp))
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(if (isLandscape) 4 else 3),
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp)
+                    ) {
+                        items(filtered, key = { it.packageName }) { app ->
+                            val interactionSource = remember { MutableInteractionSource() }
+                            val isFocused by interactionSource.collectIsFocusedAsState()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isFocused) EasySurfaceVariant else EasyBg.copy(alpha = 0.55f))
+                                    .border(
+                                        width = if (isFocused) 2.dp else 1.dp,
+                                        color = if (isFocused) EasyAccent else Color.White.copy(alpha = 0.08f),
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable(
+                                        interactionSource = interactionSource,
+                                        indication = LocalIndication.current
+                                    ) { onLaunchApp(app) }
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (app.icon != null) {
+                                    Image(
+                                        bitmap = app.icon,
+                                        contentDescription = app.label,
+                                        contentScale = ContentScale.Fit,
+                                        filterQuality = FilterQuality.High,
+                                        modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.Default.SportsEsports,
+                                        contentDescription = app.label,
+                                        tint = EasyAccent,
+                                        modifier = Modifier.size(36.dp)
+                                    )
+                                }
+                                Text(
+                                    text = app.label,
+                                    color = EasyTextPrimary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(s.close, color = EasyTextSecondary)
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun AndroidAppDrawerPickerDialog(
