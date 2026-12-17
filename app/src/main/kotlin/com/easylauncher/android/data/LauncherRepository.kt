@@ -29,7 +29,8 @@ data class LauncherLibraryState(
     val themeMode: AppThemeMode = AppThemeMode.DARK,
     val backgroundMode: BackgroundMode = BackgroundMode.DEFAULT,
     val customBackgroundPath: String = "",
-    val language: AppLanguage = AppLanguage.EN
+    val language: AppLanguage = AppLanguage.EN,
+    val controllerSettings: ControllerSettings = ControllerSettings()
 )
 
 class LauncherRepository(private val context: Context? = null) {
@@ -135,6 +136,24 @@ class LauncherRepository(private val context: Context? = null) {
                 val langStr = root.optString("language", AppLanguage.EN.name)
                 val language = runCatching { AppLanguage.valueOf(langStr) }
                     .getOrDefault(AppLanguage.EN)
+                val csObj = root.optJSONObject("controllerSettings")
+                val controllerSettings = if (csObj != null) {
+                    val layStr = csObj.optString("layout", ControllerButtonLayout.XBOX.name)
+                    val lay = runCatching { ControllerButtonLayout.valueOf(layStr) }
+                        .getOrDefault(ControllerButtonLayout.XBOX)
+                    val swap = csObj.optBoolean("swapAB", false)
+                    val bindObj = csObj.optJSONObject("keyBindings")
+                    val binds = mutableMapOf<String, Int>()
+                    if (bindObj != null) {
+                        val keys = bindObj.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            val v = bindObj.optInt(k, -1)
+                            if (v > 0) binds[k] = v
+                        }
+                    }
+                    ControllerSettings(layout = lay, swapAB = swap, keyBindings = binds)
+                } else ControllerSettings()
                 return LauncherLibraryState(
                     platforms = platforms,
                     favoriteFolders = favs,
@@ -144,7 +163,8 @@ class LauncherRepository(private val context: Context? = null) {
                     themeMode = themeMode,
                     backgroundMode = bgMode,
                     customBackgroundPath = customBgPath,
-                    language = language
+                    language = language,
+                    controllerSettings = controllerSettings
                 )
             }
         }
@@ -226,6 +246,13 @@ class LauncherRepository(private val context: Context? = null) {
             root.put("backgroundMode", st.backgroundMode.name)
             root.put("customBackgroundPath", st.customBackgroundPath)
             root.put("language", st.language.name)
+            root.put("controllerSettings", JSONObject().apply {
+                put("layout", st.controllerSettings.layout.name)
+                put("swapAB", st.controllerSettings.swapAB)
+                put("keyBindings", JSONObject().apply {
+                    st.controllerSettings.keyBindings.forEach { (k, v) -> put(k, v) }
+                })
+            })
             root.put(
                 "apiKeys",
                 JSONObject().apply {
@@ -401,6 +428,12 @@ class LauncherRepository(private val context: Context? = null) {
     fun saveLanguage(language: AppLanguage) {
         updateAndPersist { cur ->
             cur.copy(language = language)
+        }
+    }
+
+    fun saveControllerSettings(settings: ControllerSettings) {
+        updateAndPersist { cur ->
+            cur.copy(controllerSettings = settings)
         }
     }
 

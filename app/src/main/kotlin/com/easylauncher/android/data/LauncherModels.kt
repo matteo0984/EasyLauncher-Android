@@ -10,6 +10,61 @@ enum class AppThemeMode {
     LIGHT
 }
 
+enum class ControllerButtonLayout {
+    XBOX,
+    PLAYSTATION,
+    NONE
+}
+
+enum class ControllerAction(val defaultKeyCode: Int) {
+    CONFIRM(android.view.KeyEvent.KEYCODE_BUTTON_A),
+    BACK(android.view.KeyEvent.KEYCODE_BUTTON_B),
+    SEARCH_RANDOM(android.view.KeyEvent.KEYCODE_BUTTON_X),
+    LIST_GRID(android.view.KeyEvent.KEYCODE_BUTTON_Y),
+    FILTERS(android.view.KeyEvent.KEYCODE_BUTTON_SELECT),
+    SETTINGS(android.view.KeyEvent.KEYCODE_BUTTON_START),
+    ZOOM_MORE_COLS(android.view.KeyEvent.KEYCODE_BUTTON_L1),
+    ZOOM_FEWER_COLS(android.view.KeyEvent.KEYCODE_BUTTON_R1)
+}
+
+data class ControllerSettings(
+    val layout: ControllerButtonLayout = ControllerButtonLayout.XBOX,
+    val swapAB: Boolean = false,
+    val keyBindings: Map<String, Int> = emptyMap()
+) {
+    fun keyCodeFor(action: ControllerAction): Int = keyBindings[action.name] ?: action.defaultKeyCode
+
+    fun badgeFor(action: ControllerAction): String = keyLabel(keyCodeFor(action))
+
+    fun keyLabel(keyCode: Int): String = when (keyCode) {
+        android.view.KeyEvent.KEYCODE_BUTTON_A -> when {
+            layout == ControllerButtonLayout.PLAYSTATION -> "✕"
+            swapAB -> "B"
+            else -> "A"
+        }
+        android.view.KeyEvent.KEYCODE_BUTTON_B -> when {
+            layout == ControllerButtonLayout.PLAYSTATION -> "○"
+            swapAB -> "A"
+            else -> "B"
+        }
+        android.view.KeyEvent.KEYCODE_BUTTON_X -> if (layout == ControllerButtonLayout.PLAYSTATION) "□" else "X"
+        android.view.KeyEvent.KEYCODE_BUTTON_Y -> if (layout == ControllerButtonLayout.PLAYSTATION) "△" else "Y"
+        android.view.KeyEvent.KEYCODE_BUTTON_L1 -> "L1"
+        android.view.KeyEvent.KEYCODE_BUTTON_R1 -> "R1"
+        android.view.KeyEvent.KEYCODE_BUTTON_L2 -> "L2"
+        android.view.KeyEvent.KEYCODE_BUTTON_R2 -> "R2"
+        android.view.KeyEvent.KEYCODE_BUTTON_THUMBL -> "L3"
+        android.view.KeyEvent.KEYCODE_BUTTON_THUMBR -> "R3"
+        android.view.KeyEvent.KEYCODE_BUTTON_SELECT -> if (layout == ControllerButtonLayout.PLAYSTATION) "PS_TOUCH" else "SEL"
+        android.view.KeyEvent.KEYCODE_BUTTON_START,
+        android.view.KeyEvent.KEYCODE_MENU -> if (layout == ControllerButtonLayout.PLAYSTATION) "PS_OPT" else "≡"
+        else -> android.view.KeyEvent.keyCodeToString(keyCode)
+            .removePrefix("KEYCODE_BUTTON_")
+            .removePrefix("KEYCODE_")
+            .take(5)
+    }
+}
+
 enum class BackgroundMode {
     DEFAULT,
     CUSTOM,
