@@ -27,7 +27,7 @@ data class LauncherLibraryState(
     val apiKeys: ScrapingApiKeys = ScrapingApiKeys(),
     val platformSortMode: PlatformSortMode = PlatformSortMode.ALPHABETICAL,
     val themeMode: AppThemeMode = AppThemeMode.DARK,
-    val backgroundMode: BackgroundMode = BackgroundMode.DEFAULT,
+    val backgroundMode: BackgroundMode = BackgroundMode.DYNAMIC,
     val customBackgroundPath: String = "",
     val language: AppLanguage = AppLanguage.EN,
     val controllerSettings: ControllerSettings = ControllerSettings()
@@ -149,9 +149,10 @@ class LauncherRepository(private val context: Context? = null) {
                 val themeStr = root.optString("themeMode", AppThemeMode.DARK.name)
                 val themeMode = runCatching { AppThemeMode.valueOf(themeStr) }
                     .getOrDefault(AppThemeMode.DARK)
-                val bgStr = root.optString("backgroundMode", BackgroundMode.DEFAULT.name)
-                val bgMode = runCatching { BackgroundMode.valueOf(bgStr) }
-                    .getOrDefault(BackgroundMode.DEFAULT)
+                val bgStr = root.optString("backgroundMode", BackgroundMode.DYNAMIC.name)
+                val parsedBgMode = runCatching { BackgroundMode.valueOf(bgStr) }
+                    .getOrDefault(BackgroundMode.DYNAMIC)
+                val bgMode = if (parsedBgMode == BackgroundMode.DEFAULT) BackgroundMode.DYNAMIC else parsedBgMode
                 val customBgPath = root.optString("customBackgroundPath", "")
                 val langStr = root.optString("language", AppLanguage.EN.name)
                 val language = runCatching { AppLanguage.valueOf(langStr) }

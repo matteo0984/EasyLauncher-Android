@@ -86,6 +86,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Menu
@@ -224,9 +225,11 @@ internal fun SettingsDialog(
     onOpenRetroAchievements: () -> Unit = {}
 ) {
     val s = LocalAppStrings.current
+    val context = LocalContext.current
     val cfg = LocalConfiguration.current
     val isLandscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
     val isCompactHeight = cfg.screenHeightDp < 540
+    var showInfoDialog by remember { mutableStateOf(false) }
 
     @Composable
     fun settingsOptionCard(
@@ -424,7 +427,13 @@ internal fun SettingsDialog(
                             onClick = onOpenRetroAchievements,
                             modifier = Modifier.weight(1f)
                         )
-                        Spacer(Modifier.weight(1f))
+                        settingsOptionCard(
+                            icon = Icons.Default.Info,
+                            title = s.infoTitle,
+                            subtitle = s.infoSubtitle,
+                            onClick = { showInfoDialog = true },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                     }
                 }
@@ -539,6 +548,13 @@ internal fun SettingsDialog(
                             onClick = onOpenRetroAchievements,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        settingsOptionCard(
+                            icon = Icons.Default.Info,
+                            title = s.infoTitle,
+                            subtitle = s.infoSubtitle,
+                            onClick = { showInfoDialog = true },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -551,6 +567,63 @@ internal fun SettingsDialog(
                 }
             }
         }
+    }
+
+    if (showInfoDialog) {
+        val githubUrl = "https://github.com/matteo0984/EasyLauncher-Android"
+        AlertDialog(
+            onDismissRequest = { showInfoDialog = false },
+            containerColor = EasySurface,
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.Info, contentDescription = null, tint = EasyAccent)
+                    Text("EasyLauncher", color = EasyTextPrimary, fontWeight = FontWeight.Bold)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(s.versionLabel, color = EasyTextSecondary, fontSize = 14.sp)
+                        Text(
+                            text = "v${com.easylauncher.android.BuildConfig.VERSION_NAME}",
+                            color = EasyAccent,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, android.net.Uri.parse(githubUrl))
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, EasyAccent.copy(alpha = 0.65f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = s.openGithubLabel,
+                            color = EasyTextPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showInfoDialog = false }) {
+                    Text(s.close, color = EasyAccent, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
     }
 }
 
@@ -883,9 +956,11 @@ internal fun LanguageDialog(
     onDismiss: () -> Unit
 ) {
     val s = LocalAppStrings.current
+    val context = LocalContext.current
     val cfg = LocalConfiguration.current
     val isLandscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
     val isCompactHeight = cfg.screenHeightDp < 540
+    var showInfoDialog by remember { mutableStateOf(false) }
 
     @Composable
     fun languageRow(lang: AppLanguage, modifier: Modifier = Modifier) {
@@ -1046,12 +1121,6 @@ internal fun AppearanceDialog(
     val bgSection: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(s.backgroundSection, color = EasyAccent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            optionPill(
-                title = s.bgDefault,
-                subtitle = s.bgDefaultSub,
-                selected = bgMode == BackgroundMode.DEFAULT,
-                onClick = { bgMode = BackgroundMode.DEFAULT }
-            )
             optionPill(
                 title = s.bgDynamic,
                 subtitle = s.bgDynamicSub,
@@ -1258,9 +1327,11 @@ internal fun ScrapeCoversDialog(
         downloadVideoFile = optVideoDownload
     )
     val s = LocalAppStrings.current
+    val context = LocalContext.current
     val cfg = LocalConfiguration.current
     val isLandscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
     val isCompactHeight = cfg.screenHeightDp < 540
+    var showInfoDialog by remember { mutableStateOf(false) }
 
     fun familyGamesFor(pid: Long?): List<GameItem> {
         if (pid == null) return games

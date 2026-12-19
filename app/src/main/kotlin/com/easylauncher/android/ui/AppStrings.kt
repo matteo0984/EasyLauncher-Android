@@ -258,6 +258,30 @@ data class AppStrings(
             "Zufällig" -> "Tippen zum Vergrößern"
             else -> "Tap to enlarge"
         }
+    val infoTitle: String
+        get() = "Info"
+    val infoSubtitle: String
+        get() = when (randomGameBtn) {
+            "Casuale" -> "Versione e GitHub"
+            "Aléatoire" -> "Version et GitHub"
+            "Aleatorio" -> "Versión y GitHub"
+            "Zufällig" -> "Version und GitHub"
+            else -> "Version and GitHub"
+        }
+    val versionLabel: String
+        get() = when (randomGameBtn) {
+            "Casuale" -> "Versione"
+            "Aleatorio" -> "Versión"
+            else -> "Version"
+        }
+    val openGithubLabel: String
+        get() = when (randomGameBtn) {
+            "Casuale" -> "Apri GitHub"
+            "Aléatoire" -> "Ouvrir GitHub"
+            "Aleatorio" -> "Abrir GitHub"
+            "Zufällig" -> "GitHub öffnen"
+            else -> "Open GitHub"
+        }
 }
 
 private val stringsEn = AppStrings(
