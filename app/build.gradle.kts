@@ -29,8 +29,8 @@ android {
     applicationId = "com.easylauncher.android"
     minSdk = 26
     targetSdk = 36
-    versionCode = 5
-    versionName = "1.4"
+    versionCode = 6
+    versionName = "1.5"
     buildConfigField("String", "SS_DEV_ID", "\"$ssDevId\"")
     buildConfigField("String", "SS_DEV_PASSWORD", "\"$ssDevPassword\"")
   }
