@@ -29,8 +29,8 @@ android {
     applicationId = "com.easylauncher.android"
     minSdk = 26
     targetSdk = 36
-    versionCode = 4
-    versionName = "1.3"
+    versionCode = 5
+    versionName = "1.4"
     buildConfigField("String", "SS_DEV_ID", "\"$ssDevId\"")
     buildConfigField("String", "SS_DEV_PASSWORD", "\"$ssDevPassword\"")
   }
@@ -150,4 +150,9 @@ dependencies {
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+
+  // Video preview playback
+  implementation(libs.androidx.media3.exoplayer)
+  implementation(libs.androidx.media3.ui)
+  implementation(libs.nextlib.media3ext)
 }

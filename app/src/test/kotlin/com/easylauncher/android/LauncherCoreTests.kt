@@ -26,7 +26,7 @@ class LauncherCoreTests {
         assertEquals("B", def.badgeFor(ControllerAction.BACK))
         assertEquals("X", def.badgeFor(ControllerAction.SEARCH_RANDOM))
         assertEquals("Y", def.badgeFor(ControllerAction.LIST_GRID))
-        assertEquals("SEL", def.badgeFor(ControllerAction.FILTERS))
+        assertEquals("XBOX_VIEW", def.badgeFor(ControllerAction.FILTERS))
         assertEquals("≡", def.badgeFor(ControllerAction.SETTINGS))
 
         val swapped = def.copy(swapAB = true)

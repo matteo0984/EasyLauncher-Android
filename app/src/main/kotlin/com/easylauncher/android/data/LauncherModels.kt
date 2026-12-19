@@ -23,6 +23,27 @@ enum class GameStatus {
     COMPLETED
 }
 
+enum class VideoStorageMode {
+    LINK,
+    DOWNLOAD
+}
+
+data class ScrapeOptions(
+    val downloadCovers: Boolean = true,
+    val downloadLogo: Boolean = true,
+    val downloadDescription: Boolean = true,
+    val downloadGenre: Boolean = true,
+    val downloadReleaseYear: Boolean = true,
+    val downloadDeveloper: Boolean = true,
+    val downloadPublisher: Boolean = true,
+    val downloadPlayers: Boolean = true,
+    val downloadRating: Boolean = true,
+    val downloadScreenshots: Boolean = true,
+    val maxScreenshots: Int = 1,
+    val downloadVideoLink: Boolean = true,
+    val downloadVideoFile: Boolean = false
+)
+
 enum class ControllerAction(val defaultKeyCode: Int) {
     CONFIRM(android.view.KeyEvent.KEYCODE_BUTTON_A),
     BACK(android.view.KeyEvent.KEYCODE_BUTTON_B),
@@ -62,7 +83,11 @@ data class ControllerSettings(
         android.view.KeyEvent.KEYCODE_BUTTON_R2 -> "R2"
         android.view.KeyEvent.KEYCODE_BUTTON_THUMBL -> "L3"
         android.view.KeyEvent.KEYCODE_BUTTON_THUMBR -> "R3"
-        android.view.KeyEvent.KEYCODE_BUTTON_SELECT -> if (layout == ControllerButtonLayout.PLAYSTATION) "PS_TOUCH" else "SEL"
+        android.view.KeyEvent.KEYCODE_BUTTON_SELECT -> when (layout) {
+            ControllerButtonLayout.PLAYSTATION -> "PS_TOUCH"
+            ControllerButtonLayout.XBOX -> "XBOX_VIEW"
+            else -> "SEL"
+        }
         android.view.KeyEvent.KEYCODE_BUTTON_START,
         android.view.KeyEvent.KEYCODE_MENU -> if (layout == ControllerButtonLayout.PLAYSTATION) "PS_OPT" else "≡"
         else -> android.view.KeyEvent.keyCodeToString(keyCode)
@@ -100,7 +125,8 @@ data class PlatformItem(
     val emulatorCustomPath: String = "",
     val scanSubfolders: Boolean = true,
     val keepFolderStructure: Boolean = false,
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    val videoStorageMode: VideoStorageMode = VideoStorageMode.LINK
 ) {
     fun isAndroidAppsPlatform(): Boolean = emulatorPackage == "android.app"
 }
@@ -187,7 +213,15 @@ data class GameItem(
     val raAchievementsTotal: Int = 0,
     val raAchievementsUnlocked: Int = 0,
     val status: GameStatus = GameStatus.NONE,
-    val lastPlayedAt: Long = 0L
+    val lastPlayedAt: Long = 0L,
+    val screenshotPaths: List<String> = emptyList(),
+    val videoUrl: String = "",
+    val videoPath: String = "",
+    val publisher: String = "",
+    val players: String = "",
+    val rating: Double = 0.0,
+    val logoPath: String = "",
+    val logoCrop: Boolean = false
 ) {
     val isFavorite: Boolean get() = favoriteFolderIds.isNotEmpty()
 }

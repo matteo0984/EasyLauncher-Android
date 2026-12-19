@@ -236,6 +236,35 @@ internal fun KeySymbolGlyph(
     lineHeight: androidx.compose.ui.unit.TextUnit = 11.sp
 ) {
     when (label) {
+        "XBOX_VIEW" -> {
+            Canvas(modifier = Modifier.size(width = glyphSize * 1.1f, height = glyphSize * 1.05f)) {
+                val stroke = 1.35.dp.toPx()
+                val w = size.width
+                val h = size.height
+                val backPath = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.10f, h * 0.64f)
+                    lineTo(w * 0.10f, h * 0.10f)
+                    lineTo(w * 0.66f, h * 0.10f)
+                    lineTo(w * 0.66f, h * 0.32f)
+                }
+                drawPath(
+                    path = backPath,
+                    color = color,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = stroke,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        join = androidx.compose.ui.graphics.StrokeJoin.Round
+                    )
+                )
+                drawRoundRect(
+                    color = color,
+                    topLeft = androidx.compose.ui.geometry.Offset(w * 0.34f, h * 0.34f),
+                    size = androidx.compose.ui.geometry.Size(w * 0.56f, h * 0.56f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.2.dp.toPx(), 1.2.dp.toPx()),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+                )
+            }
+        }
         "PS_TOUCH" -> {
             Canvas(modifier = Modifier.size(width = glyphSize * 1.4f, height = glyphSize)) {
                 val stroke = 1.4.dp.toPx()
@@ -784,10 +813,7 @@ internal fun EasyTopBar(
                             modifier = Modifier.padding(horizontal = 6.dp)
                         )
                     }
-                    viewModeToggle()
-                    zoomControls()
-                    filtersChip()
-                    if (showAppDrawer && isCompactLandscape) {
+                    if (showAppDrawer) {
                         Row(
                             modifier = Modifier
                                 .height(28.dp)
@@ -815,6 +841,9 @@ internal fun EasyTopBar(
                             )
                         }
                     }
+                    viewModeToggle()
+                    zoomControls()
+                    filtersChip()
                     if (showRandom) {
                         Row(
                             modifier = Modifier
@@ -889,8 +918,11 @@ internal fun EasyTopBar(
             val view = androidx.compose.ui.platform.LocalView.current
             val density = androidx.compose.ui.platform.LocalDensity.current
             val screenWidthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
-            val hasTopRightCutout = remember(view, screenWidthPx) {
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            var hasTopRightCutout by remember { mutableStateOf(false) }
+            LaunchedEffect(view, screenWidthPx) {
+                // Attende il ricalcolo degli insets dopo la rotazione per evitare rect stantie
+                kotlinx.coroutines.delay(60)
+                hasTopRightCutout = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
                     val cutout = view.rootWindowInsets?.displayCutout
                     cutout?.boundingRects?.any { rect ->
                         rect.top <= 120 && rect.right > (screenWidthPx * 0.62f)
@@ -965,30 +997,6 @@ internal fun EasyTopBar(
                             }
                         }
                     }
-                    if (showRandom) {
-                        Row(
-                            modifier = Modifier
-                                .height(30.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(pillBg)
-                                .border(1.dp, EasyAccent.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
-                                .clickable(onClick = onRandomClick)
-                                .padding(horizontal = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            keyHintBadge(ctrl.badgeFor(ControllerAction.SEARCH_RANDOM))
-                            Text("🎲", fontSize = 12.sp, softWrap = false)
-                            Text(
-                                text = s.randomGameBtn,
-                                color = EasyTextPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
                     if (showSearch) {
                         Row(
                             modifier = Modifier
@@ -1026,12 +1034,17 @@ internal fun EasyTopBar(
                         )
                     }
                 }
-                if (showZoom || showViewToggle || showFilters || (showAppDrawer && !isLandscape)) {
+                if (showZoom || showViewToggle || showFilters || showRandom || (showAppDrawer && !isLandscape)) {
+                    val isHomeControlsRow = showAppDrawer && !isLandscape && showRandom && !showViewToggle && !showFilters
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 10.dp, end = 10.dp, bottom = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = if (isHomeControlsRow) {
+                            Arrangement.SpaceBetween
+                        } else {
+                            Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                        },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (showAppDrawer && !isLandscape) {
@@ -1064,6 +1077,30 @@ internal fun EasyTopBar(
                         }
                         viewModeToggle()
                         zoomControls()
+                        if (showRandom) {
+                            Row(
+                                modifier = Modifier
+                                    .height(28.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(pillBg)
+                                    .border(1.dp, EasyAccent.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onRandomClick)
+                                    .padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                keyHintBadge(ctrl.badgeFor(ControllerAction.SEARCH_RANDOM))
+                                Text("🎲", fontSize = 12.sp, softWrap = false)
+                                Text(
+                                    text = s.randomGameBtn,
+                                    color = EasyTextPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
                         filtersChip()
                     }
                 }
@@ -1077,6 +1114,7 @@ internal fun formatLegendText(raw: String, ctrl: ControllerSettings): String {
     fun legendBadge(action: ControllerAction): String = when (val b = ctrl.badgeFor(action)) {
         "PS_TOUCH" -> "Touchpad"
         "PS_OPT" -> "Options"
+        "XBOX_VIEW" -> "View"
         else -> b
     }
     val confirm = legendBadge(ControllerAction.CONFIRM)
@@ -1181,15 +1219,120 @@ internal fun formatPlayTime(seconds: Long): String {
 }
 
 
+@Composable
+internal fun HideDialogStatusBar() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        val win = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window ?: return@SideEffect
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            win.attributes = win.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(win, false)
+        val controller = androidx.core.view.WindowCompat.getInsetsController(win, view)
+        controller.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+        controller.systemBarsBehavior =
+            androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    }
+}
+
+internal suspend fun resolvePlayableVideoUri(
+    context: android.content.Context,
+    rawSource: String
+): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    val src = rawSource.trim()
+    if (src.isBlank()) return@withContext null
+    if (!src.startsWith("http://", ignoreCase = true) && !src.startsWith("https://", ignoreCase = true)) {
+        return@withContext src
+    }
+    val cacheDir = java.io.File(context.cacheDir, "video_previews").apply { mkdirs() }
+    val outFile = java.io.File(cacheDir, "vid_${src.hashCode().toUInt()}.mp4")
+    if (outFile.exists() && outFile.length() > 1024L) {
+        return@withContext android.net.Uri.fromFile(outFile).toString()
+    }
+    // Keep cache bounded to max 5 recent previews
+    cacheDir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(4)?.forEach { it.delete() }
+    val tmpFile = java.io.File(cacheDir, "${outFile.name}.tmp")
+    val ok = runCatching {
+        val conn = (java.net.URL(src).openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 25_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+        }
+        try {
+            if (conn.responseCode in 200..299) {
+                conn.inputStream.use { input ->
+                    tmpFile.outputStream().use { output -> input.copyTo(output) }
+                }
+                if (tmpFile.exists() && tmpFile.length() > 1024L) {
+                    tmpFile.renameTo(outFile)
+                    true
+                } else {
+                    tmpFile.delete()
+                    false
+                }
+            } else {
+                false
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrDefault(false)
+    if (ok && outFile.exists()) android.net.Uri.fromFile(outFile).toString() else src
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal fun buildLauncherExoPlayer(
+    context: android.content.Context,
+    sourceUri: String,
+    muted: Boolean,
+    autoPlay: Boolean
+): androidx.media3.exoplayer.ExoPlayer {
+    val httpFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+        .setAllowCrossProtocolRedirects(true)
+        .setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+    val dataSourceFactory = androidx.media3.datasource.DefaultDataSource.Factory(context, httpFactory)
+    val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataSourceFactory)
+    val mediaItem = androidx.media3.common.MediaItem.Builder()
+        .setUri(sourceUri)
+        .apply {
+            if (sourceUri.contains("screenscraper", ignoreCase = true) ||
+                sourceUri.endsWith(".mp4", ignoreCase = true)
+            ) {
+                setMimeType(androidx.media3.common.MimeTypes.VIDEO_MP4)
+            }
+        }
+        .build()
+    val renderersFactory = io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(context)
+        .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        .setEnableDecoderFallback(true)
+    return androidx.media3.exoplayer.ExoPlayer.Builder(context, renderersFactory)
+        .setMediaSourceFactory(mediaSourceFactory)
+        .build()
+        .apply {
+            setMediaItem(mediaItem)
+            repeatMode = androidx.media3.common.Player.REPEAT_MODE_ONE
+            volume = if (muted) 0f else 1f
+            playWhenReady = autoPlay
+            prepare()
+        }
+}
+
 internal fun saveCoverFromUrlOrData(
     context: android.content.Context,
     gameId: Long,
-    rawUrl: String
+    rawUrl: String,
+    subDir: String? = null,
+    filePrefix: String = "manual"
 ): String? {
     val src = rawUrl.trim()
     if (src.isBlank()) return null
-    val coversDir = java.io.File(context.filesDir, "covers").apply { mkdirs() }
-    val outFile = java.io.File(coversDir, "manual_${gameId}_${System.currentTimeMillis()}.png")
+    val baseDir = java.io.File(context.filesDir, "covers").apply { mkdirs() }
+    val coversDir = if (subDir.isNullOrBlank()) baseDir else java.io.File(baseDir, subDir).apply { mkdirs() }
+    val outFile = java.io.File(coversDir, "${filePrefix}_${gameId}_${System.currentTimeMillis()}.png")
     return runCatching {
         if (src.startsWith("data:image/", ignoreCase = true)) {
             val b64Index = src.indexOf("base64,", ignoreCase = true)

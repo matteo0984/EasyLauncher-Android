@@ -54,7 +54,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.width
@@ -87,6 +90,9 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Palette
+import android.view.LayoutInflater
+import androidx.compose.material.icons.filled.Check
+import com.easylauncher.android.R
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -145,6 +151,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import com.easylauncher.android.data.AppLanguage
@@ -1636,6 +1644,24 @@ internal fun SectionFiltersDialog(
 }
 
 
+private fun copyUriToCoversSubdir(
+    context: android.content.Context,
+    uri: android.net.Uri,
+    subDir: String?,
+    fileName: String
+): String? = runCatching {
+    val baseDir = java.io.File(context.filesDir, "covers").apply { mkdirs() }
+    val targetDir = if (subDir.isNullOrBlank()) baseDir else java.io.File(baseDir, subDir).apply { mkdirs() }
+    val outFile = java.io.File(targetDir, fileName)
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        outFile.outputStream().use { output -> input.copyTo(output) }
+    }
+    if (outFile.exists() && outFile.length() > 0) outFile.absolutePath else null
+}.getOrNull()
+
+private enum class EditMediaGoogleTarget { COVER, LOGO, SCREENSHOT }
+private enum class EditMediaSubPage { COVER, LOGO, SCREENSHOTS, VIDEO }
+
 @Composable
 internal fun EditGameMetadataDialog(
     game: GameItem,
@@ -1646,19 +1672,41 @@ internal fun EditGameMetadataDialog(
         releaseYear: String,
         genre: String,
         developer: String,
+        publisher: String,
+        players: String,
+        rating: Double,
         description: String,
-        coverPath: String
+        coverPath: String,
+        logoPath: String,
+        logoCrop: Boolean,
+        screenshotPaths: List<String>,
+        videoUrl: String,
+        videoPath: String
     ) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val cfg = LocalConfiguration.current
+    val isLandscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
     var title by remember(game.id) { mutableStateOf(game.title) }
     var releaseYear by remember(game.id) { mutableStateOf(game.releaseYear) }
     var genre by remember(game.id) { mutableStateOf(game.genre) }
     var developer by remember(game.id) { mutableStateOf(game.developer) }
+    var publisher by remember(game.id) { mutableStateOf(game.publisher) }
+    var players by remember(game.id) { mutableStateOf(game.players) }
+    var ratingText by remember(game.id) {
+        mutableStateOf(if (game.rating > 0.0) String.format(java.util.Locale.US, "%.1f", game.rating) else "")
+    }
     var description by remember(game.id) { mutableStateOf(game.description) }
     var coverPath by remember(game.id) { mutableStateOf(game.coverPath) }
-    var showGoogleSearch by remember { mutableStateOf(false) }
+    var logoPath by remember(game.id) { mutableStateOf(game.logoPath) }
+    var logoCrop by remember(game.id) { mutableStateOf(game.logoCrop) }
+    var screenshotPaths by remember(game.id) { mutableStateOf(game.screenshotPaths) }
+    var videoUrl by remember(game.id) { mutableStateOf(game.videoUrl) }
+    var videoPath by remember(game.id) { mutableStateOf(game.videoPath) }
+    var googleTarget by remember { mutableStateOf<EditMediaGoogleTarget?>(null) }
+    var activeMediaSubPage by remember { mutableStateOf<EditMediaSubPage?>(null) }
+    var pendingDelete by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var isDraggingCover by remember { mutableStateOf(false) }
     var coverStatusMsg by remember { mutableStateOf<String?>(null) }
 
@@ -1666,16 +1714,36 @@ internal fun EditGameMetadataDialog(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                val coversDir = java.io.File(context.filesDir, "covers").apply { mkdirs() }
-                val outFile = java.io.File(coversDir, "manual_${game.id}_${System.currentTimeMillis()}.png")
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    outFile.outputStream().use { output -> input.copyTo(output) }
-                }
-                if (outFile.exists() && outFile.length() > 0) {
-                    coverPath = outFile.absolutePath
-                    coverStatusMsg = null
-                }
+            copyUriToCoversSubdir(context, uri, null, "manual_${game.id}_${System.currentTimeMillis()}.png")?.let {
+                coverPath = it
+                coverStatusMsg = null
+            }
+        }
+    }
+    val logoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            copyUriToCoversSubdir(context, uri, "logos", "logo_manual_${game.id}_${System.currentTimeMillis()}.png")?.let {
+                logoPath = it
+            }
+        }
+    }
+    val screenshotPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            copyUriToCoversSubdir(context, uri, "screenshots", "ss_manual_${game.id}_${System.currentTimeMillis()}.png")?.let {
+                screenshotPaths = screenshotPaths + it
+            }
+        }
+    }
+    val videoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            copyUriToCoversSubdir(context, uri, "videos", "vid_manual_${game.id}_${System.currentTimeMillis()}.mp4")?.let {
+                videoPath = it
             }
         }
     }
@@ -1741,93 +1809,216 @@ internal fun EditGameMetadataDialog(
 
     val s = LocalAppStrings.current
     val previewBitmap = rememberFileBitmap(coverPath)
+    val logoBitmap = rememberFileBitmap(logoPath)
 
-    AlertDialog(
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        containerColor = EasySurface,
-        title = {
-            Text(s.editMetadata, color = EasyTextPrimary, fontWeight = FontWeight.Bold)
-        },
-        text = {
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        HideDialogStatusBar()
+        Surface(
+            color = EasySurface,
+            shape = RectangleShape,
+            modifier = Modifier.fillMaxSize()
+        ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(82.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isDraggingCover) EasyAccent.copy(alpha = 0.25f) else EasySurfaceVariant)
-                            .border(
-                                width = if (isDraggingCover) 2.dp else 1.dp,
-                                color = if (isDraggingCover) EasyAccent else EasyTextSecondary.copy(alpha = 0.25f),
-                                shape = RoundedCornerShape(10.dp)
-                            )
-                            .dragAndDropTarget(
-                                shouldStartDragAndDrop = { true },
-                                target = dragTarget
-                            ),
-                        contentAlignment = Alignment.Center
+                val actionButtons: @Composable () -> Unit = {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (previewBitmap != null) {
-                            Image(
-                                bitmap = previewBitmap,
-                                contentDescription = title,
-                                contentScale = ContentScale.Fit,
-                                filterQuality = FilterQuality.High,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(RoundedCornerShape(10.dp))
-                            )
-                        } else {
-                            Text(
-                                "Trascina qui\no scegli",
-                                color = EasyTextSecondary,
-                                fontSize = 10.sp,
-                                textAlign = TextAlign.Center
-                            )
+                        TextButton(onClick = onDismiss) {
+                            Text(s.cancel, color = EasyTextSecondary)
+                        }
+                        Button(
+                            onClick = {
+                                val parsedRating = ratingText.trim().replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 5.0) ?: 0.0
+                                onSave(
+                                    title,
+                                    releaseYear,
+                                    genre,
+                                    developer,
+                                    publisher,
+                                    players,
+                                    parsedRating,
+                                    description,
+                                    coverPath,
+                                    logoPath,
+                                    logoCrop,
+                                    screenshotPaths,
+                                    videoUrl,
+                                    videoPath
+                                )
+                            },
+                            enabled = title.isNotBlank()
+                        ) {
+                            Text(s.save)
                         }
                     }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        s.editMetadata,
+                        color = EasyTextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (isLandscape) {
+                        actionButtons()
+                    }
+                }
+                val mediaSection: @Composable () -> Unit = {
+                    @Composable
+                    fun mediaLauncherBtn(
+                        icon: androidx.compose.ui.graphics.vector.ImageVector,
+                        label: String,
+                        status: String,
+                        isSet: Boolean,
+                        onClick: () -> Unit,
+                        modifier: Modifier = Modifier
                     ) {
                         OutlinedButton(
-                            onClick = { showGoogleSearch = true },
-                            modifier = Modifier.fillMaxWidth(),
-                            border = BorderStroke(1.dp, EasyAccent.copy(alpha = 0.7f))
+                            onClick = onClick,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSet) EasyAccent.copy(alpha = 0.7f) else EasyTextSecondary.copy(alpha = 0.35f)
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = modifier
                         ) {
-                            Icon(Icons.Default.Search, contentDescription = null, tint = EasyAccent, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Cerca su Google", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = if (isSet) EasyAccent else EasyTextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = label,
+                                    color = EasyTextPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = status,
+                                    color = if (isSet) EasyAccent else EasyTextSecondary,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                        OutlinedButton(
-                            onClick = { coverPicker.launch(arrayOf("image/*")) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(s.chooseFromFile, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+
+                    val coverSet = coverPath.isNotBlank() && java.io.File(coverPath).exists()
+                    val logoSet = logoPath.isNotBlank() && java.io.File(logoPath).exists()
+                    val ssCount = screenshotPaths.count { it.isNotBlank() && java.io.File(it).exists() }
+                    val videoSet = (videoPath.isNotBlank() && java.io.File(videoPath).exists()) || videoUrl.isNotBlank()
+
+                    if (isLandscape) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            mediaLauncherBtn(
+                                icon = Icons.Default.Image,
+                                label = s.scrapeOptCovers,
+                                status = if (coverSet) "OK" else "—",
+                                isSet = coverSet,
+                                onClick = { activeMediaSubPage = EditMediaSubPage.COVER },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            mediaLauncherBtn(
+                                icon = Icons.Default.Star,
+                                label = s.scrapeOptLogo,
+                                status = if (logoSet) "OK" else "—",
+                                isSet = logoSet,
+                                onClick = { activeMediaSubPage = EditMediaSubPage.LOGO },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            mediaLauncherBtn(
+                                icon = Icons.Default.Image,
+                                label = s.scrapeOptScreenshots,
+                                status = if (ssCount > 0) "$ssCount" else "—",
+                                isSet = ssCount > 0,
+                                onClick = { activeMediaSubPage = EditMediaSubPage.SCREENSHOTS },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            mediaLauncherBtn(
+                                icon = Icons.Default.PlayArrow,
+                                label = "Video",
+                                status = if (videoSet) "OK" else "—",
+                                isSet = videoSet,
+                                onClick = { activeMediaSubPage = EditMediaSubPage.VIDEO },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
-                        if (coverPath.isNotBlank()) {
-                            TextButton(
-                                onClick = { coverPath = "" },
-                                modifier = Modifier.align(Alignment.Start)
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(s.removeCover, color = Color(0xFFEF5350), fontSize = 12.sp)
+                                mediaLauncherBtn(
+                                    icon = Icons.Default.Image,
+                                    label = s.scrapeOptCovers,
+                                    status = if (coverSet) "OK" else "—",
+                                    isSet = coverSet,
+                                    onClick = { activeMediaSubPage = EditMediaSubPage.COVER },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                mediaLauncherBtn(
+                                    icon = Icons.Default.Star,
+                                    label = s.scrapeOptLogo,
+                                    status = if (logoSet) "OK" else "—",
+                                    isSet = logoSet,
+                                    onClick = { activeMediaSubPage = EditMediaSubPage.LOGO },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                mediaLauncherBtn(
+                                    icon = Icons.Default.Image,
+                                    label = s.scrapeOptScreenshots,
+                                    status = if (ssCount > 0) "$ssCount" else "—",
+                                    isSet = ssCount > 0,
+                                    onClick = { activeMediaSubPage = EditMediaSubPage.SCREENSHOTS },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                mediaLauncherBtn(
+                                    icon = Icons.Default.PlayArrow,
+                                    label = "Video",
+                                    status = if (videoSet) "OK" else "—",
+                                    isSet = videoSet,
+                                    onClick = { activeMediaSubPage = EditMediaSubPage.VIDEO },
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }
                 }
-                if (coverStatusMsg != null) {
-                    Text(coverStatusMsg!!, color = EasyAccent, fontSize = 11.sp)
-                }
 
+                // 7. Tutti i metadati testuali
+                val textMetadataSection: @Composable () -> Unit = {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -1854,50 +2045,748 @@ internal fun EditGameMetadataDialog(
                         modifier = Modifier.weight(1.3f)
                     )
                 }
-                OutlinedTextField(
-                    value = developer,
-                    onValueChange = { developer = it },
-                    label = { Text(s.developerLabel) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = developer,
+                        onValueChange = { developer = it },
+                        label = { Text(s.developerLabel) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = publisher,
+                        onValueChange = { publisher = it },
+                        label = { Text(s.publisherLabel) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = players,
+                        onValueChange = { players = it },
+                        label = { Text(s.playersLabel) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = ratingText,
+                        onValueChange = { ratingText = it },
+                        label = { Text("${s.ratingLabel} (0-5)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text(s.descriptionPlot) },
                     minLines = 3,
-                    maxLines = 6,
+                    maxLines = Int.MAX_VALUE,
                     modifier = Modifier.fillMaxWidth()
                 )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onSave(title, releaseYear, genre, developer, description, coverPath) },
-                enabled = title.isNotBlank()
-            ) {
-                Text(s.save)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(s.cancel, color = EasyTextSecondary)
+                }
+
+                if (isLandscape) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(0.58f)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            mediaSection()
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1.42f)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            textMetadataSection()
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        mediaSection()
+                        textMetadataSection()
+                    }
+                }
+
+            if (!isLandscape) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    actionButtons()
+                }
             }
         }
-    )
+    }
+    }
 
-    if (showGoogleSearch) {
+    activeMediaSubPage?.let { subPage ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { activeMediaSubPage = null },
+            properties = androidx.compose.ui.window.DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            HideDialogStatusBar()
+            Surface(
+                color = EasySurface,
+                shape = RectangleShape,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val subTitle = when (subPage) {
+                        EditMediaSubPage.COVER -> s.scrapeOptCovers
+                        EditMediaSubPage.LOGO -> s.scrapeOptLogo
+                        EditMediaSubPage.SCREENSHOTS -> "${s.scrapeOptScreenshots} (${screenshotPaths.size})"
+                        EditMediaSubPage.VIDEO -> s.videoPreviewLabel
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = subTitle,
+                            color = EasyTextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (isLandscape) {
+                            Button(onClick = { activeMediaSubPage = null }) {
+                                Text(s.close, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    @Composable
+                    fun subActionButtons(
+                        onPickFile: () -> Unit,
+                        onSearchGoogle: () -> Unit,
+                        hasMedia: Boolean,
+                        deleteLabelTarget: String,
+                        onDeleteConfirmed: () -> Unit,
+                        modifier: Modifier = Modifier
+                    ) {
+                        Column(
+                            modifier = modifier,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onPickFile,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(s.chooseFromFile, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            OutlinedButton(
+                                onClick = onSearchGoogle,
+                                modifier = Modifier.fillMaxWidth(),
+                                border = BorderStroke(1.dp, EasyAccent.copy(alpha = 0.7f))
+                            ) {
+                                Icon(Icons.Default.Search, contentDescription = null, tint = EasyAccent, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(s.googleSearchBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (hasMedia) {
+                                OutlinedButton(
+                                    onClick = { pendingDelete = deleteLabelTarget to onDeleteConfirmed },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    border = BorderStroke(1.dp, Color(0xFFEF5350).copy(alpha = 0.7f))
+                                ) {
+                                    Text(s.delete, color = Color(0xFFEF5350), fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+
+                    when (subPage) {
+                        EditMediaSubPage.COVER -> {
+                            val coverPreviewBox: @Composable (Modifier) -> Unit = { boxMod ->
+                                Box(
+                                    modifier = boxMod
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isDraggingCover) EasyAccent.copy(alpha = 0.25f) else EasyBg.copy(alpha = 0.75f))
+                                        .border(
+                                            width = if (isDraggingCover) 2.dp else 1.dp,
+                                            color = if (isDraggingCover) EasyAccent else EasyTextSecondary.copy(alpha = 0.25f),
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .dragAndDropTarget(
+                                            shouldStartDragAndDrop = { true },
+                                            target = dragTarget
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (previewBitmap != null) {
+                                        Image(
+                                            bitmap = previewBitmap,
+                                            contentDescription = title,
+                                            contentScale = ContentScale.Fit,
+                                            filterQuality = FilterQuality.High,
+                                            modifier = Modifier.fillMaxSize().padding(6.dp)
+                                        )
+                                    } else {
+                                        Text(
+                                            "Trascina qui\no scegli",
+                                            color = EasyTextSecondary,
+                                            fontSize = 13.sp,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+                            }
+                            if (isLandscape) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    coverPreviewBox(Modifier.weight(1.45f).fillMaxHeight())
+                                    Column(
+                                        modifier = Modifier.weight(0.55f),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        subActionButtons(
+                                            onPickFile = { coverPicker.launch(arrayOf("image/*")) },
+                                            onSearchGoogle = { googleTarget = EditMediaGoogleTarget.COVER },
+                                            hasMedia = coverPath.isNotBlank(),
+                                            deleteLabelTarget = s.scrapeOptCovers,
+                                            onDeleteConfirmed = { coverPath = "" }
+                                        )
+                                        if (coverStatusMsg != null) {
+                                            Text(coverStatusMsg!!, color = EasyAccent, fontSize = 12.sp)
+                                        }
+                                    }
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    coverPreviewBox(Modifier.fillMaxWidth().weight(1f))
+                                    if (coverStatusMsg != null) {
+                                        Text(coverStatusMsg!!, color = EasyAccent, fontSize = 12.sp)
+                                    }
+                                    subActionButtons(
+                                        onPickFile = { coverPicker.launch(arrayOf("image/*")) },
+                                        onSearchGoogle = { googleTarget = EditMediaGoogleTarget.COVER },
+                                        hasMedia = coverPath.isNotBlank(),
+                                        deleteLabelTarget = s.scrapeOptCovers,
+                                        onDeleteConfirmed = { coverPath = "" }
+                                    )
+                                }
+                            }
+                        }
+
+                        EditMediaSubPage.LOGO -> {
+                            val logoScrollState = rememberScrollState()
+                            val logoPreviewBox: @Composable (Modifier) -> Unit = { boxMod ->
+                                Box(
+                                    modifier = boxMod
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(EasyBg.copy(alpha = 0.75f))
+                                        .border(1.dp, EasyTextSecondary.copy(alpha = 0.25f), RoundedCornerShape(12.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (logoBitmap != null) {
+                                        if (logoCrop) {
+                                            val logoRatio = (logoBitmap.width.toFloat() / logoBitmap.height.coerceAtLeast(1).toFloat()).coerceIn(0.25f, 8f)
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 8.dp)
+                                                    .height(84.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .border(1.5.dp, EasyAccent.copy(alpha = 0.75f), RoundedCornerShape(8.dp))
+                                                    .pointerInput(logoPath, logoCrop) {
+                                                        detectVerticalDragGestures { change, dragAmount ->
+                                                            change.consume()
+                                                            scope.launch {
+                                                                logoScrollState.scrollBy(-dragAmount)
+                                                            }
+                                                        }
+                                                    }
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .verticalScroll(logoScrollState)
+                                                ) {
+                                                    Image(
+                                                        bitmap = logoBitmap,
+                                                        contentDescription = s.scrapeOptLogo,
+                                                        contentScale = ContentScale.FillWidth,
+                                                        filterQuality = FilterQuality.High,
+                                                        modifier = Modifier.fillMaxWidth().aspectRatio(logoRatio)
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            Image(
+                                                bitmap = logoBitmap,
+                                                contentDescription = s.scrapeOptLogo,
+                                                contentScale = ContentScale.Fit,
+                                                filterQuality = FilterQuality.High,
+                                                modifier = Modifier.fillMaxSize().padding(8.dp)
+                                            )
+                                        }
+                                    } else {
+                                        Text(s.scrapeOptLogo, color = EasyTextSecondary, fontSize = 13.sp)
+                                    }
+                                }
+                            }
+                            val logoCropToggle: @Composable () -> Unit = {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { logoCrop = !logoCrop }
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(checked = logoCrop, onCheckedChange = null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(s.logoCropLabel, color = EasyTextPrimary, fontSize = 12.5.sp)
+                                }
+                            }
+                            if (isLandscape) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    logoPreviewBox(Modifier.weight(1.45f).fillMaxHeight())
+                                    Column(
+                                        modifier = Modifier.weight(0.55f),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        logoCropToggle()
+                                        subActionButtons(
+                                            onPickFile = { logoPicker.launch(arrayOf("image/*")) },
+                                            onSearchGoogle = { googleTarget = EditMediaGoogleTarget.LOGO },
+                                            hasMedia = logoPath.isNotBlank(),
+                                            deleteLabelTarget = s.scrapeOptLogo,
+                                            onDeleteConfirmed = { logoPath = "" }
+                                        )
+                                    }
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    logoPreviewBox(Modifier.fillMaxWidth().weight(1f))
+                                    logoCropToggle()
+                                    subActionButtons(
+                                        onPickFile = { logoPicker.launch(arrayOf("image/*")) },
+                                        onSearchGoogle = { googleTarget = EditMediaGoogleTarget.LOGO },
+                                        hasMedia = logoPath.isNotBlank(),
+                                        deleteLabelTarget = s.scrapeOptLogo,
+                                        onDeleteConfirmed = { logoPath = "" }
+                                    )
+                                }
+                            }
+                        }
+
+                        EditMediaSubPage.SCREENSHOTS -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { screenshotPicker.launch(arrayOf("image/*")) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("+ ${s.chooseFromFile}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                OutlinedButton(
+                                    onClick = { googleTarget = EditMediaGoogleTarget.SCREENSHOT },
+                                    modifier = Modifier.weight(1f),
+                                    border = BorderStroke(1.dp, EasyAccent.copy(alpha = 0.7f))
+                                ) {
+                                    Icon(Icons.Default.Search, contentDescription = null, tint = EasyAccent, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(s.googleSearchBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            if (screenshotPaths.isEmpty()) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("—", color = EasyTextSecondary, fontSize = 15.sp)
+                                }
+                            } else {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(if (isLandscape) 2 else 1),
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    items(screenshotPaths.size) { idx ->
+                                        val ssPath = screenshotPaths[idx]
+                                        val ssBmp = rememberFileBitmap(ssPath)
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(EasySurfaceVariant.copy(alpha = 0.55f))
+                                                .padding(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .aspectRatio(16f / 10f)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(EasyBg),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (ssBmp != null) {
+                                                    Image(
+                                                        bitmap = ssBmp,
+                                                        contentDescription = null,
+                                                        contentScale = ContentScale.Fit,
+                                                        filterQuality = FilterQuality.High,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                }
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    pendingDelete = "${s.scrapeOptScreenshots} #${idx + 1}" to {
+                                                        screenshotPaths = screenshotPaths.filterIndexed { i, _ -> i != idx }
+                                                    }
+                                                },
+                                                border = BorderStroke(1.dp, Color(0xFFEF5350).copy(alpha = 0.7f)),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(s.delete, color = Color(0xFFEF5350), fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        EditMediaSubPage.VIDEO -> {
+                            val localVideoFile = remember(videoPath) {
+                                videoPath.takeIf { it.isNotBlank() }?.let { java.io.File(it) }?.takeIf { it.exists() }
+                            }
+                            val hasLocalVideo = localVideoFile != null
+                            val hasLinkVideo = videoUrl.isNotBlank()
+                            var previewUseLink by remember(hasLocalVideo, hasLinkVideo) {
+                                mutableStateOf(!hasLocalVideo && hasLinkVideo)
+                            }
+                            val rawPreviewSource = remember(localVideoFile, videoUrl, previewUseLink) {
+                                when {
+                                    previewUseLink && videoUrl.isNotBlank() -> videoUrl.trim()
+                                    localVideoFile != null -> android.net.Uri.fromFile(localVideoFile).toString()
+                                    videoUrl.isNotBlank() -> videoUrl.trim()
+                                    else -> null
+                                }
+                            }
+                            val videoControlsSection: @Composable () -> Unit = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = videoUrl,
+                                        onValueChange = { videoUrl = it },
+                                        label = { Text(s.scrapeOptVideoLink) },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(EasySurfaceVariant.copy(alpha = 0.55f))
+                                            .padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(s.scrapeOptVideoDownload, color = EasyTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                        Text(
+                                            text = if (videoPath.isNotBlank()) java.io.File(videoPath).name else "—",
+                                            color = EasyTextSecondary,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(
+                                                onClick = { videoPicker.launch(arrayOf("video/*")) },
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(s.chooseFromFile, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            if (videoPath.isNotBlank()) {
+                                                OutlinedButton(
+                                                    onClick = { pendingDelete = s.scrapeOptVideoDownload to { videoPath = "" } },
+                                                    border = BorderStroke(1.dp, Color(0xFFEF5350).copy(alpha = 0.7f)),
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Text(s.delete, color = Color(0xFFEF5350), fontSize = 12.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            val videoPlayerSection: @Composable (Modifier) -> Unit = { playerMod ->
+                                Column(
+                                    modifier = playerMod,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (rawPreviewSource != null) {
+                                        val bothAvailable = hasLocalVideo && hasLinkVideo
+                                        val linkActive = previewUseLink || (!hasLocalVideo && hasLinkVideo)
+                                        val chipColors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = EasyAccent.copy(alpha = 0.22f),
+                                            selectedLabelColor = EasyTextPrimary,
+                                            selectedLeadingIconColor = EasyAccent,
+                                            containerColor = EasyBg.copy(alpha = 0.45f),
+                                            labelColor = EasyTextPrimary,
+                                            disabledContainerColor = EasyBg.copy(alpha = 0.25f),
+                                            disabledLabelColor = EasyTextSecondary.copy(alpha = 0.50f),
+                                            disabledSelectedContainerColor = EasyBg.copy(alpha = 0.35f),
+                                            disabledLeadingIconColor = EasyAccent.copy(alpha = 0.65f)
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            listOf(
+                                                Triple(s.scrapeOptVideoDownload, !linkActive && hasLocalVideo, false),
+                                                Triple(s.scrapeOptVideoLink, linkActive, true)
+                                            ).forEach { (chipLabel, isChipSelected, useLinkTarget) ->
+                                                FilterChip(
+                                                    selected = isChipSelected,
+                                                    enabled = bothAvailable,
+                                                    onClick = { previewUseLink = useLinkTarget },
+                                                    colors = chipColors,
+                                                    leadingIcon = if (isChipSelected) {
+                                                        {
+                                                            Icon(
+                                                                imageVector = Icons.Default.Check,
+                                                                contentDescription = null,
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
+                                                    } else null,
+                                                    label = {
+                                                        Text(
+                                                            text = chipLabel,
+                                                            fontSize = 11.sp,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    },
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                        }
+                                        var resolvedPreviewUri by remember(rawPreviewSource) { mutableStateOf<String?>(null) }
+                                        var isResolvingVideo by remember(rawPreviewSource) { mutableStateOf(true) }
+                                        var videoErrorMsg by remember(rawPreviewSource) { mutableStateOf<String?>(null) }
+                                        LaunchedEffect(rawPreviewSource) {
+                                            isResolvingVideo = true
+                                            videoErrorMsg = null
+                                            resolvedPreviewUri = resolvePlayableVideoUri(context, rawPreviewSource)
+                                            isResolvingVideo = false
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color(0xFF0A0D14)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            val playableUri = resolvedPreviewUri
+                                            if (isResolvingVideo || playableUri == null) {
+                                                CircularProgressIndicator(color = EasyAccent, modifier = Modifier.size(28.dp))
+                                            } else {
+                                                val exoPlayer = remember(playableUri) {
+                                                    buildLauncherExoPlayer(
+                                                        context = context,
+                                                        sourceUri = playableUri,
+                                                        muted = false,
+                                                        autoPlay = false
+                                                    )
+                                                }
+                                                DisposableEffect(exoPlayer) {
+                                                    val listener = object : androidx.media3.common.Player.Listener {
+                                                        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                                                            videoErrorMsg = error.localizedMessage ?: "Errore video"
+                                                        }
+                                                    }
+                                                    exoPlayer.addListener(listener)
+                                                    onDispose {
+                                                        exoPlayer.removeListener(listener)
+                                                        exoPlayer.release()
+                                                    }
+                                                }
+                                                androidx.compose.ui.viewinterop.AndroidView(
+                                                    factory = { ctx ->
+                                                        (LayoutInflater.from(ctx).inflate(R.layout.view_texture_player, null) as androidx.media3.ui.PlayerView).apply {
+                                                            player = exoPlayer
+                                                        }
+                                                    },
+                                                    update = { pv ->
+                                                        if (pv.player !== exoPlayer) {
+                                                            pv.player = exoPlayer
+                                                        }
+                                                    },
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            }
+                                            if (videoErrorMsg != null) {
+                                                Text(
+                                                    text = videoErrorMsg!!,
+                                                    color = Color(0xFFEF5350),
+                                                    fontSize = 11.sp,
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopCenter)
+                                                        .background(Color.Black.copy(alpha = 0.7f))
+                                                        .padding(6.dp)
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color(0xFF0A0D14)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text("—", color = EasyTextSecondary, fontSize = 15.sp)
+                                        }
+                                    }
+                                }
+                            }
+                            if (isLandscape) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Box(modifier = Modifier.weight(0.85f).verticalScroll(rememberScrollState())) {
+                                        videoControlsSection()
+                                    }
+                                    videoPlayerSection(Modifier.weight(1.15f).fillMaxHeight())
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    videoControlsSection()
+                                    videoPlayerSection(Modifier.fillMaxWidth().weight(1f))
+                                }
+                            }
+                        }
+                    }
+
+                    if (!isLandscape) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Button(onClick = { activeMediaSubPage = null }) {
+                                Text(s.close, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pendingDelete?.let { (targetLabel, confirmAction) ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            containerColor = EasySurface,
+            title = { Text(s.confirmDeleteMediaTitle, color = EasyTextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text(s.confirmDeleteMediaMsg(targetLabel), color = EasyTextSecondary, fontSize = 14.sp) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmAction()
+                        pendingDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC93B3B))
+                ) {
+                    Text(s.delete, color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text(s.cancel, color = EasyTextSecondary)
+                }
+            }
+        )
+    }
+
+    googleTarget?.let { target ->
+        val (suffix, subDir, prefix) = when (target) {
+            EditMediaGoogleTarget.COVER -> Triple("box art", null, "manual")
+            EditMediaGoogleTarget.LOGO -> Triple("logo transparent png", "logos", "logo_manual")
+            EditMediaGoogleTarget.SCREENSHOT -> Triple("gameplay screenshot", "screenshots", "ss_manual")
+        }
         GoogleCoverSearchDialog(
-            initialQuery = listOf(title.trim(), platformName.trim(), "box art")
+            initialQuery = listOf(title.trim(), platformName.trim(), suffix)
                 .filter { it.isNotBlank() }
                 .joinToString(" "),
             gameId = game.id,
+            subDir = subDir,
+            filePrefix = prefix,
             onCoverPicked = { newPath ->
-                coverPath = newPath
-                coverStatusMsg = "Copertina impostata da Google!"
-                showGoogleSearch = false
+                when (target) {
+                    EditMediaGoogleTarget.COVER -> {
+                        coverPath = newPath
+                        coverStatusMsg = "Copertina impostata da Google!"
+                    }
+                    EditMediaGoogleTarget.LOGO -> logoPath = newPath
+                    EditMediaGoogleTarget.SCREENSHOT -> screenshotPaths = screenshotPaths + newPath
+                }
+                googleTarget = null
             },
-            onDismiss = { showGoogleSearch = false }
+            onDismiss = { googleTarget = null }
         )
     }
 }
@@ -1908,6 +2797,8 @@ internal fun EditGameMetadataDialog(
 internal fun GoogleCoverSearchDialog(
     initialQuery: String,
     gameId: Long,
+    subDir: String? = null,
+    filePrefix: String = "manual",
     onCoverPicked: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1934,7 +2825,7 @@ internal fun GoogleCoverSearchDialog(
         isDownloading = true
         statusText = s.downloading
         scope.launch(Dispatchers.IO) {
-            val saved = saveCoverFromUrlOrData(context, gameId, url)
+            val saved = saveCoverFromUrlOrData(context, gameId, url, subDir = subDir, filePrefix = filePrefix)
             withContext(Dispatchers.Main) {
                 isDownloading = false
                 if (saved != null) {
@@ -2564,7 +3455,8 @@ internal fun PlatformEditorDialog(
         emulatorPackage: String,
         emulatorCustomPath: String,
         scanSubfolders: Boolean,
-        keepFolderStructure: Boolean
+        keepFolderStructure: Boolean,
+        videoStorageMode: com.easylauncher.android.data.VideoStorageMode
     ) -> Unit
 ) {
     val context = LocalContext.current
@@ -2593,6 +3485,9 @@ internal fun PlatformEditorDialog(
     var keepFolderStructure by remember { mutableStateOf(initial?.keepFolderStructure ?: false) }
     var emulatorPackage by remember { mutableStateOf(initial?.emulatorPackage ?: "") }
     var emulatorCustomPath by remember { mutableStateOf(initial?.emulatorCustomPath ?: "") }
+    var videoStorageMode by remember {
+        mutableStateOf(initial?.videoStorageMode ?: com.easylauncher.android.data.VideoStorageMode.LINK)
+    }
     var showIconPicker by remember { mutableStateOf(false) }
     var showAppPicker by remember { mutableStateOf(false) }
     var appSearchQuery by remember { mutableStateOf("") }
@@ -2692,10 +3587,11 @@ internal fun PlatformEditorDialog(
         if (isPresetMode) {
             OutlinedButton(
                 onClick = { showPresetPicker = true },
-                modifier = Modifier.fillMaxWidth()
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = if (isLandscape) 2.dp else 8.dp),
+                modifier = Modifier.fillMaxWidth().then(if (isLandscape) Modifier.height(34.dp) else Modifier)
             ) {
                 if (previewBitmap != null) {
-                    Image(bitmap = previewBitmap, contentDescription = null, modifier = Modifier.size(28.dp))
+                    Image(bitmap = previewBitmap, contentDescription = null, modifier = Modifier.size(if (isLandscape) 22.dp else 28.dp))
                     Spacer(Modifier.width(8.dp))
                 }
                 Text(
@@ -2726,7 +3622,7 @@ internal fun PlatformEditorDialog(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(if (isLandscape) 40.dp else 48.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(EasySurfaceVariant)
                         .border(1.dp, EasyAccent.copy(alpha = 0.55f), RoundedCornerShape(10.dp)),
@@ -2738,7 +3634,7 @@ internal fun PlatformEditorDialog(
                             contentDescription = "Cambia icona",
                             contentScale = ContentScale.Fit,
                             filterQuality = FilterQuality.High,
-                            modifier = Modifier.size(42.dp)
+                            modifier = Modifier.size(if (isLandscape) 34.dp else 42.dp)
                         )
                     } else {
                         Text(
@@ -2774,12 +3670,40 @@ internal fun PlatformEditorDialog(
         )
     }
 
+    @Composable
+    fun sectionCard(
+        title: String,
+        content: @Composable () -> Unit
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = EasySurfaceVariant.copy(alpha = 0.55f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (isLandscape) 10.dp else 12.dp, vertical = if (isLandscape) 6.dp else 10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 8.dp)
+            ) {
+                Text(
+                    text = title,
+                    color = EasyAccent,
+                    fontSize = if (isLandscape) 13.sp else 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                content()
+            }
+        }
+    }
+
     val romFolderSection: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Cartella ROM", color = EasyTextSecondary, fontSize = 12.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(if (isLandscape) 2.dp else 4.dp)) {
             OutlinedButton(
                 onClick = { folderPicker.launch(null) },
-                modifier = Modifier.fillMaxWidth()
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = if (isLandscape) 2.dp else 8.dp),
+                modifier = Modifier.fillMaxWidth().then(if (isLandscape) Modifier.height(34.dp) else Modifier)
             ) {
                 Icon(Icons.Default.FolderOpen, contentDescription = null, tint = EasyAccent, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -2800,35 +3724,38 @@ internal fun PlatformEditorDialog(
                     Row(
                         modifier = Modifier
                             .weight(1f)
+                            .clip(RoundedCornerShape(6.dp))
                             .clickable {
                                 scanSubfolders = !scanSubfolders
                                 if (!scanSubfolders) keepFolderStructure = false
-                            },
+                            }
+                            .padding(vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(
                             checked = scanSubfolders,
-                            onCheckedChange = {
-                                scanSubfolders = it
-                                if (!it) keepFolderStructure = false
-                            }
+                            onCheckedChange = null
                         )
+                        Spacer(Modifier.width(6.dp))
                         Text("Sottocartelle", color = EasyTextPrimary, fontSize = 12.sp, maxLines = 1)
                     }
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .alpha(if (scanSubfolders) 1f else 0.45f)
+                            .clip(RoundedCornerShape(6.dp))
                             .clickable(enabled = scanSubfolders) {
                                 keepFolderStructure = !keepFolderStructure
-                            },
+                            }
+                            .padding(vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(
                             checked = keepFolderStructure && scanSubfolders,
                             enabled = scanSubfolders,
-                            onCheckedChange = { keepFolderStructure = it }
+                            onCheckedChange = null
                         )
+                        Spacer(Modifier.width(6.dp))
                         Text("Mantieni struttura", color = EasyTextPrimary, fontSize = 12.sp, maxLines = 1)
                     }
                 }
@@ -2876,7 +3803,7 @@ internal fun PlatformEditorDialog(
         val recCore = KnownEmulators.recommendedRetroArchCore(
             PlatformItem(id = 0, name = name, shortCode = shortCode)
         )
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(if (isLandscape) 2.dp else 4.dp)) {
             Text(
                 s.emulatorInstalledAppLabel,
                 color = if (useRetroArchCore) EasyTextSecondary.copy(alpha = 0.5f) else EasyTextSecondary,
@@ -2892,11 +3819,12 @@ internal fun PlatformEditorDialog(
                     showAppPicker = true
                 },
                 enabled = !useRetroArchCore,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = if (isLandscape) 2.dp else 8.dp),
                 border = BorderStroke(
                     1.dp,
                     if (useRetroArchCore) EasyTextSecondary.copy(alpha = 0.15f) else EasyTextSecondary.copy(alpha = 0.45f)
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().then(if (isLandscape) Modifier.height(34.dp) else Modifier)
             ) {
                 if (!useRetroArchCore && matchedApp?.icon != null) {
                     Image(
@@ -2940,19 +3868,20 @@ internal fun PlatformEditorDialog(
                 }
             }
 
-            Spacer(Modifier.height(4.dp))
+            if (!isLandscape) Spacer(Modifier.height(4.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { toggleRetroArch(!useRetroArchCore) }
-                    .padding(vertical = 2.dp)
+                    .padding(vertical = if (isLandscape) 3.dp else 2.dp)
             ) {
                 Checkbox(
                     checked = useRetroArchCore,
-                    onCheckedChange = toggleRetroArch
+                    onCheckedChange = if (isLandscape) null else toggleRetroArch
                 )
+                if (isLandscape) Spacer(Modifier.width(6.dp))
                 Text(
                     s.useRetroArchWithCore,
                     color = EasyTextPrimary,
@@ -2969,7 +3898,8 @@ internal fun PlatformEditorDialog(
                     showCorePicker = true
                 },
                 enabled = useRetroArchCore,
-                modifier = Modifier.fillMaxWidth()
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = if (isLandscape) 2.dp else 8.dp),
+                modifier = Modifier.fillMaxWidth().then(if (isLandscape) Modifier.height(34.dp) else Modifier)
             ) {
                 Text(
                     text = when {
@@ -2996,6 +3926,41 @@ internal fun PlatformEditorDialog(
         }
     }
 
+    val videoSection: @Composable () -> Unit = {
+        if (emulatorPackage != "android.app") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    FilterChip(
+                        selected = videoStorageMode == com.easylauncher.android.data.VideoStorageMode.LINK,
+                        onClick = { videoStorageMode = com.easylauncher.android.data.VideoStorageMode.LINK },
+                        label = { Text(s.videoModeLink, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.fillMaxWidth().then(if (isLandscape) Modifier.height(30.dp) else Modifier)
+                    )
+                    Text(
+                        text = s.videoSavesSpaceHint,
+                        color = EasyTextSecondary,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                FilterChip(
+                    selected = videoStorageMode == com.easylauncher.android.data.VideoStorageMode.DOWNLOAD,
+                    onClick = { videoStorageMode = com.easylauncher.android.data.VideoStorageMode.DOWNLOAD },
+                    label = { Text(s.videoModeDownload, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.weight(1f).then(if (isLandscape) Modifier.height(30.dp) else Modifier)
+                )
+            }
+        }
+    }
+
     val isAndroidAppsMode = emulatorPackage == "android.app" || selectedPreset?.emulatorPackage == "android.app"
 
     val doSave = {
@@ -3014,57 +3979,99 @@ internal fun PlatformEditorDialog(
             emulatorPackage,
             emulatorCustomPath.trim(),
             scanSubfolders,
-            scanSubfolders && keepFolderStructure
+            scanSubfolders && keepFolderStructure,
+            videoStorageMode
         )
     }
 
-    if (isLandscape) {
-        Dialog(
-            onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        HideDialogStatusBar()
+        Surface(
+            shape = RectangleShape,
+            color = EasySurface,
+            modifier = Modifier.fillMaxSize()
         ) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = EasySurface,
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth(0.94f)
-                    .widthIn(max = 740.dp)
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 16.dp, vertical = if (isLandscape) 4.dp else 12.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 10.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                val platformActionButtons: @Composable () -> Unit = {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = onDismiss) {
+                            Text("Annulla", color = EasyTextSecondary)
+                        }
+                        Button(
+                            onClick = doSave,
+                            enabled = name.isNotBlank()
+                        ) {
+                            Text("Salva", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                if (isLandscape) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             if (initial == null) "Nuova Piattaforma" else "Modifica Piattaforma",
                             color = EasyTextPrimary,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp
+                            fontSize = 18.sp,
+                            modifier = Modifier.weight(1f)
                         )
                         modeChipsSection()
+                        platformActionButtons()
                     }
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.compose.material3.LocalMinimumInteractiveComponentSize provides androidx.compose.ui.unit.Dp.Unspecified
+                    ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.Top
                     ) {
                         Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            presetSelectorSection()
-                            iconAndNameSection()
+                            sectionCard("Piattaforma") {
+                                presetSelectorSection()
+                                iconAndNameSection()
+                                if (!isAndroidAppsMode) {
+                                    extensionsSection()
+                                }
+                            }
                             if (!isAndroidAppsMode) {
-                                extensionsSection()
+                                sectionCard("Cartella ROM") {
+                                    romFolderSection()
+                                }
                             }
                         }
                         Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             if (isAndroidAppsMode) {
                                 Surface(
@@ -3081,109 +4088,148 @@ internal fun PlatformEditorDialog(
                                     )
                                 }
                             } else {
-                                romFolderSection()
-                                emulatorSection()
+                                sectionCard("Emulatore") {
+                                    emulatorSection()
+                                }
+                                if (emulatorPackage != "android.app") {
+                                    sectionCard(s.videoModeLabel) {
+                                        videoSection()
+                                    }
+                                }
                             }
                         }
                     }
+                    }
+                } else {
+                    Text(
+                        if (initial == null) "Nuova Piattaforma" else "Modifica Piattaforma",
+                        color = EasyTextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        modeChipsSection()
+                        sectionCard("Piattaforma") {
+                            presetSelectorSection()
+                            iconAndNameSection()
+                            if (!isAndroidAppsMode) {
+                                extensionsSection()
+                            }
+                        }
+                        if (isAndroidAppsMode) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = EasySurfaceVariant,
+                                border = BorderStroke(1.dp, Color(0xFF3DDC84).copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "Piattaforma App Android: premi Salva per scegliere dal drawer quali app o giochi installati sul dispositivo inserire.",
+                                    color = EasyTextSecondary,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                        } else {
+                            sectionCard("Cartella ROM") {
+                                romFolderSection()
+                            }
+                            sectionCard("Emulatore") {
+                                emulatorSection()
+                            }
+                            if (emulatorPackage != "android.app") {
+                                sectionCard(s.videoModeLabel) {
+                                    videoSection()
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!isLandscape) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TextButton(onClick = onDismiss) {
-                            Text("Annulla", color = EasyTextSecondary)
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = doSave,
-                            enabled = name.isNotBlank()
-                        ) {
-                            Text("Salva", fontWeight = FontWeight.Bold)
-                        }
+                        platformActionButtons()
                     }
                 }
             }
         }
-    } else {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            containerColor = EasySurface,
-            title = {
-                Text(
-                    if (initial == null) "Nuova Piattaforma" else "Modifica Piattaforma",
-                    color = EasyTextPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    modeChipsSection()
-                    presetSelectorSection()
-                    iconAndNameSection()
-                    if (isAndroidAppsMode) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = EasySurfaceVariant,
-                            border = BorderStroke(1.dp, Color(0xFF3DDC84).copy(alpha = 0.45f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "Piattaforma App Android: premi Salva per scegliere dal drawer quali app o giochi installati sul dispositivo inserire.",
-                                color = EasyTextSecondary,
-                                fontSize = 13.sp,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-                    } else {
-                        extensionsSection()
-                        romFolderSection()
-                        emulatorSection()
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = doSave,
-                    enabled = name.isNotBlank()
-                ) {
-                    Text("Salva", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) {
-                    Text("Annulla", color = EasyTextSecondary)
-                }
-            }
-        )
     }
 
     if (showIconPicker) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { showIconPicker = false },
-            containerColor = EasySurface,
-            title = { Text("Scegli Icona", color = EasyTextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
-                        onClick = { customIconPicker.launch(arrayOf("image/*")) },
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            HideDialogStatusBar()
+            Surface(
+                shape = RectangleShape,
+                color = EasySurface,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = if (isLandscape) 8.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 10.dp)
+                ) {
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        border = BorderStroke(1.dp, EasyAccent.copy(alpha = 0.6f))
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.Image, contentDescription = null, tint = EasyAccent, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Scegli immagine dal dispositivo…", color = EasyTextPrimary)
+                        Text(
+                            "Scegli Icona",
+                            color = EasyTextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (isLandscape) {
+                            OutlinedButton(
+                                onClick = { customIconPicker.launch(arrayOf("image/*")) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                border = BorderStroke(1.dp, EasyAccent.copy(alpha = 0.6f)),
+                                modifier = Modifier.height(34.dp)
+                            ) {
+                                Icon(Icons.Default.Image, contentDescription = null, tint = EasyAccent, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Scegli immagine dal dispositivo…", color = EasyTextPrimary, fontSize = 12.sp)
+                            }
+                        }
+                        TextButton(onClick = { showIconPicker = false }) {
+                            Text(s.close, color = EasyTextSecondary)
+                        }
+                    }
+                    if (!isLandscape) {
+                        OutlinedButton(
+                            onClick = { customIconPicker.launch(arrayOf("image/*")) },
+                            modifier = Modifier.fillMaxWidth(),
+                            border = BorderStroke(1.dp, EasyAccent.copy(alpha = 0.6f))
+                        ) {
+                            Icon(Icons.Default.Image, contentDescription = null, tint = EasyAccent, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Scegli immagine dal dispositivo…", color = EasyTextPrimary)
+                        }
                     }
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 64.dp),
+                        columns = GridCells.Adaptive(minSize = if (isLandscape) 72.dp else 64.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(240.dp),
+                            .weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -3191,7 +4237,7 @@ internal fun PlatformEditorDialog(
                             val bmp = rememberAssetBitmap(preset.iconAsset)
                             Box(
                                 modifier = Modifier
-                                    .size(64.dp)
+                                    .size(if (isLandscape) 72.dp else 64.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(
                                         if (iconAsset == preset.iconAsset) EasyAccent.copy(alpha = 0.25f)
@@ -3210,83 +4256,103 @@ internal fun PlatformEditorDialog(
                                         contentDescription = preset.name,
                                         contentScale = ContentScale.Fit,
                                         filterQuality = FilterQuality.High,
-                                        modifier = Modifier.size(46.dp)
+                                        modifier = Modifier.size(if (isLandscape) 52.dp else 46.dp)
                                     )
                                 }
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showIconPicker = false }) {
-                    Text("Chiudi", color = EasyTextSecondary)
-                }
             }
-        )
+        }
     }
 
     if (showPresetPicker) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { showPresetPicker = false },
-            containerColor = EasySurface,
-            title = { Text("Scegli Piattaforma", color = EasyTextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                LazyColumn(
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            HideDialogStatusBar()
+            Surface(
+                shape = RectangleShape,
+                color = EasySurface,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(340.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = if (isLandscape) 8.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 10.dp)
                 ) {
-                    items(PlatformPresets.all) { preset ->
-                        val bmp = rememberAssetBitmap(preset.iconAsset)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(EasySurfaceVariant)
-                                .clickable {
-                                    selectedPreset = preset
-                                    name = preset.name
-                                    shortCode = preset.shortCode
-                                    iconAsset = preset.iconAsset
-                                    badgeColorHex = preset.badgeColorHex
-                                    extensionsText = preset.romExtensions.joinToString(", ") { ".$it" }
-                                    emulatorPackage = preset.emulatorPackage
-                                    emulatorCustomPath = if (preset.emulatorPackage.startsWith("com.retroarch")) {
-                                        KnownEmulators.recommendedRetroArchCore(
-                                            PlatformItem(id = 0, name = preset.name, shortCode = preset.shortCode)
-                                        )
-                                    } else {
-                                        ""
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Scegli Piattaforma",
+                            color = EasyTextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { showPresetPicker = false }) {
+                            Text(s.close, color = EasyTextSecondary)
+                        }
+                    }
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(if (isLandscape) 3 else 1),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(PlatformPresets.all, key = { it.name }) { preset ->
+                            val bmp = rememberAssetBitmap(preset.iconAsset)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(EasySurfaceVariant)
+                                    .clickable {
+                                        selectedPreset = preset
+                                        name = preset.name
+                                        shortCode = preset.shortCode
+                                        iconAsset = preset.iconAsset
+                                        badgeColorHex = preset.badgeColorHex
+                                        extensionsText = preset.romExtensions.joinToString(", ") { ".$it" }
+                                        emulatorPackage = if (preset.emulatorPackage.startsWith("com.retroarch")) "" else preset.emulatorPackage
+                                        emulatorCustomPath = ""
+                                        showPresetPicker = false
                                     }
-                                    showPresetPicker = false
+                                    .padding(if (isLandscape) 8.dp else 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (bmp != null) {
+                                    Image(bitmap = bmp, contentDescription = preset.name, modifier = Modifier.size(32.dp))
                                 }
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            if (bmp != null) {
-                                Image(bitmap = bmp, contentDescription = preset.name, modifier = Modifier.size(34.dp))
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(preset.name, color = EasyTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                Text(
-                                    preset.romExtensions.joinToString(", ") { ".$it" },
-                                    color = EasyTextSecondary,
-                                    fontSize = 11.sp
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(preset.name, color = EasyTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        preset.romExtensions.joinToString(", ") { ".$it" },
+                                        color = EasyTextSecondary,
+                                        fontSize = 10.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showPresetPicker = false }) {
-                    Text("Chiudi", color = EasyTextSecondary)
-                }
             }
-        )
+        }
     }
 
     if (showAppPicker) {
@@ -3297,12 +4363,44 @@ internal fun PlatformEditorDialog(
                 it.label.contains(q, ignoreCase = true) || it.packageName.contains(q, ignoreCase = true)
             }
         }
-        AlertDialog(
+        Dialog(
             onDismissRequest = { showAppPicker = false },
-            containerColor = EasySurface,
-            title = { Text("Scegli App / Emulatore", color = EasyTextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            HideDialogStatusBar()
+            Surface(
+                shape = RectangleShape,
+                color = EasySurface,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 16.dp, vertical = if (isLandscape) 8.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "Scegli App / Emulatore",
+                            color = EasyTextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { showAppPicker = false }) {
+                            Text(s.close, color = EasyTextSecondary)
+                        }
+                    }
                     OutlinedTextField(
                         value = appSearchQuery,
                         onValueChange = { appSearchQuery = it },
@@ -3310,10 +4408,12 @@ internal fun PlatformEditorDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    LazyColumn(
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(if (isLandscape) 3 else 1),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(320.dp),
+                            .weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         items(filteredApps, key = { it.packageName }) { appInfo ->
@@ -3335,28 +4435,23 @@ internal fun PlatformEditorDialog(
                                         }
                                         showAppPicker = false
                                     }
-                                    .padding(10.dp),
+                                    .padding(if (isLandscape) 8.dp else 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 if (appInfo.icon != null) {
-                                    Image(bitmap = appInfo.icon, contentDescription = appInfo.label, modifier = Modifier.size(34.dp))
+                                    Image(bitmap = appInfo.icon, contentDescription = appInfo.label, modifier = Modifier.size(32.dp))
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(appInfo.label, color = EasyTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(appInfo.packageName, color = EasyTextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(appInfo.label, color = EasyTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(appInfo.packageName, color = EasyTextSecondary, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showAppPicker = false }) {
-                    Text("Chiudi", color = EasyTextSecondary)
-                }
             }
-        )
+        }
     }
 
     if (showCorePicker) {
@@ -3373,12 +4468,43 @@ internal fun PlatformEditorDialog(
                     it.systems.contains(q, ignoreCase = true)
             }
         }
-        AlertDialog(
+        Dialog(
             onDismissRequest = { showCorePicker = false },
-            containerColor = EasySurface,
-            title = { Text(s.chooseRetroArchCore, color = EasyTextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            HideDialogStatusBar()
+            Surface(
+                shape = RectangleShape,
+                color = EasySurface,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 16.dp, vertical = if (isLandscape) 8.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            s.chooseRetroArchCore,
+                            color = EasyTextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { showCorePicker = false }) {
+                            Text(s.close, color = EasyTextSecondary)
+                        }
+                    }
                     OutlinedTextField(
                         value = coreSearchQuery,
                         onValueChange = { coreSearchQuery = it },
@@ -3386,10 +4512,12 @@ internal fun PlatformEditorDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    LazyColumn(
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(if (isLandscape) 2 else 1),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(320.dp),
+                            .weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         items(filteredCores, key = { it.coreFile }) { core ->
@@ -3402,24 +4530,19 @@ internal fun PlatformEditorDialog(
                                         emulatorCustomPath = core.coreFile
                                         showCorePicker = false
                                     }
-                                    .padding(10.dp),
+                                    .padding(if (isLandscape) 8.dp else 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(core.label, color = EasyTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                    Text("${core.systems} • ${core.coreFile}", color = EasyTextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(core.label, color = EasyTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${core.systems} • ${core.coreFile}", color = EasyTextSecondary, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showCorePicker = false }) {
-                    Text("Chiudi", color = EasyTextSecondary)
-                }
             }
-        )
+        }
     }
 }
 

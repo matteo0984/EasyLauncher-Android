@@ -56,7 +56,22 @@ class CoverScrapeService : Service() {
                 val targetIds = idsArray?.toSet()
                 val overwrite = intent.getBooleanExtra(EXTRA_OVERWRITE, false)
                 val clearBefore = intent.getBooleanExtra(EXTRA_CLEAR_BEFORE, false)
-                startScraping(targetIds, overwrite, clearBefore)
+                val scrapeOpts = ScrapeOptions(
+                    downloadCovers = intent.getBooleanExtra(EXTRA_OPT_COVERS, true),
+                    downloadLogo = intent.getBooleanExtra(EXTRA_OPT_LOGO, true),
+                    downloadDescription = intent.getBooleanExtra(EXTRA_OPT_DESC, true),
+                    downloadGenre = intent.getBooleanExtra(EXTRA_OPT_GENRE, true),
+                    downloadReleaseYear = intent.getBooleanExtra(EXTRA_OPT_YEAR, true),
+                    downloadDeveloper = intent.getBooleanExtra(EXTRA_OPT_DEV, true),
+                    downloadPublisher = intent.getBooleanExtra(EXTRA_OPT_PUB, true),
+                    downloadPlayers = intent.getBooleanExtra(EXTRA_OPT_PLAYERS, true),
+                    downloadRating = intent.getBooleanExtra(EXTRA_OPT_RATING, true),
+                    downloadScreenshots = intent.getBooleanExtra(EXTRA_OPT_SS, true),
+                    maxScreenshots = intent.getIntExtra(EXTRA_OPT_MAX_SS, 1),
+                    downloadVideoLink = intent.getBooleanExtra(EXTRA_OPT_VIDEO_LINK, true),
+                    downloadVideoFile = intent.getBooleanExtra(EXTRA_OPT_VIDEO_FILE, false)
+                )
+                startScraping(targetIds, overwrite, clearBefore, scrapeOpts)
             }
         }
         return START_NOT_STICKY
@@ -65,7 +80,8 @@ class CoverScrapeService : Service() {
     private fun startScraping(
         targetPlatformIds: Set<Long>?,
         overwriteExisting: Boolean,
-        clearBeforeScan: Boolean = false
+        clearBeforeScan: Boolean = false,
+        scrapeOptions: ScrapeOptions = ScrapeOptions()
     ) {
         if (scrapeJob?.isActive == true) return
         cancelFlag = false
@@ -114,8 +130,10 @@ class CoverScrapeService : Service() {
                     targetPlatformIds = targetPlatformIds,
                     overwriteExisting = overwriteExisting || clearBeforeScan,
                     language = snapshot.language,
+                    scrapeOptions = scrapeOptions,
                     isCancelled = { cancelFlag },
                     onProgress = { cur, tot, title, dlCount ->
+                        if (cancelFlag) return@scrapeMissingCovers
                         val now = System.currentTimeMillis()
                         if (cur >= 2 && etaAnchorMs == 0L) {
                             etaAnchorMs = now
@@ -133,6 +151,7 @@ class CoverScrapeService : Service() {
                                 else -> "${etaSec}s"
                             }
                         } else ""
+                        if (cancelFlag) return@scrapeMissingCovers
                         _status.update {
                             it.copy(
                                 isRunning = true,
@@ -147,10 +166,13 @@ class CoverScrapeService : Service() {
                         nm?.notify(NOTIF_ID, buildNotification(cur, tot, title))
                     },
                     onCoverSaved = { gameId, coverPath ->
-                        repo.updateGameCoverPath(gameId, coverPath)
+                        if (!cancelFlag) repo.updateGameCoverPath(gameId, coverPath)
                     },
                     onMetadataSaved = { gameId, meta ->
-                        repo.updateGameScrapedMetadata(gameId, meta)
+                        if (!cancelFlag) repo.updateGameScrapedMetadata(gameId, meta)
+                    },
+                    onMediaSaved = { gameId, ssPaths, vidUrl, vidPath, logoPath ->
+                        if (!cancelFlag) repo.updateGameMedia(gameId, ssPaths, vidUrl, vidPath, logoPath)
                     }
                 )
             }
@@ -163,7 +185,7 @@ class CoverScrapeService : Service() {
                     currentTitle = "",
                     downloaded = summary.downloaded,
                     wasCancelled = cancelFlag,
-                    summary = summary
+                    summary = if (cancelFlag) null else summary
                 )
             }.onFailure {
                 _status.update {
@@ -238,6 +260,19 @@ class CoverScrapeService : Service() {
         private const val EXTRA_PLATFORM_IDS = "extra_platform_ids"
         private const val EXTRA_OVERWRITE = "extra_overwrite"
         private const val EXTRA_CLEAR_BEFORE = "extra_clear_before"
+        private const val EXTRA_OPT_COVERS = "extra_opt_covers"
+        private const val EXTRA_OPT_LOGO = "extra_opt_logo"
+        private const val EXTRA_OPT_DESC = "extra_opt_desc"
+        private const val EXTRA_OPT_GENRE = "extra_opt_genre"
+        private const val EXTRA_OPT_YEAR = "extra_opt_year"
+        private const val EXTRA_OPT_DEV = "extra_opt_dev"
+        private const val EXTRA_OPT_PUB = "extra_opt_pub"
+        private const val EXTRA_OPT_PLAYERS = "extra_opt_players"
+        private const val EXTRA_OPT_RATING = "extra_opt_rating"
+        private const val EXTRA_OPT_SS = "extra_opt_ss"
+        private const val EXTRA_OPT_MAX_SS = "extra_opt_max_ss"
+        private const val EXTRA_OPT_VIDEO_LINK = "extra_opt_video_link"
+        private const val EXTRA_OPT_VIDEO_FILE = "extra_opt_video_file"
 
         @Volatile
         private var cancelFlag = false
@@ -249,8 +284,14 @@ class CoverScrapeService : Service() {
             context: Context,
             platformIds: Set<Long>?,
             overwriteExisting: Boolean,
-            clearBeforeScan: Boolean = false
+            clearBeforeScan: Boolean = false,
+            scrapeOptions: ScrapeOptions = ScrapeOptions()
         ) {
+            cancelFlag = false
+            _status.update {
+                if (it.isRunning) it
+                else CoverScrapeStatus(isRunning = true, current = 0, total = 0, currentTitle = "")
+            }
             val intent = Intent(context, CoverScrapeService::class.java).apply {
                 action = ACTION_START
                 if (platformIds != null) {
@@ -258,6 +299,19 @@ class CoverScrapeService : Service() {
                 }
                 putExtra(EXTRA_OVERWRITE, overwriteExisting)
                 putExtra(EXTRA_CLEAR_BEFORE, clearBeforeScan)
+                putExtra(EXTRA_OPT_COVERS, scrapeOptions.downloadCovers)
+                putExtra(EXTRA_OPT_LOGO, scrapeOptions.downloadLogo)
+                putExtra(EXTRA_OPT_DESC, scrapeOptions.downloadDescription)
+                putExtra(EXTRA_OPT_GENRE, scrapeOptions.downloadGenre)
+                putExtra(EXTRA_OPT_YEAR, scrapeOptions.downloadReleaseYear)
+                putExtra(EXTRA_OPT_DEV, scrapeOptions.downloadDeveloper)
+                putExtra(EXTRA_OPT_PUB, scrapeOptions.downloadPublisher)
+                putExtra(EXTRA_OPT_PLAYERS, scrapeOptions.downloadPlayers)
+                putExtra(EXTRA_OPT_RATING, scrapeOptions.downloadRating)
+                putExtra(EXTRA_OPT_SS, scrapeOptions.downloadScreenshots)
+                putExtra(EXTRA_OPT_MAX_SS, scrapeOptions.maxScreenshots)
+                putExtra(EXTRA_OPT_VIDEO_LINK, scrapeOptions.downloadVideoLink)
+                putExtra(EXTRA_OPT_VIDEO_FILE, scrapeOptions.downloadVideoFile)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
@@ -268,10 +322,19 @@ class CoverScrapeService : Service() {
 
         fun cancel(context: Context) {
             cancelFlag = true
+            _status.update {
+                it.copy(
+                    isRunning = false,
+                    wasCancelled = true
+                )
+            }
+            runCatching {
+                context.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_ID)
+            }
             val intent = Intent(context, CoverScrapeService::class.java).apply {
                 action = ACTION_CANCEL
             }
-            context.startService(intent)
+            runCatching { context.startService(intent) }
         }
 
         fun clearSummary() {

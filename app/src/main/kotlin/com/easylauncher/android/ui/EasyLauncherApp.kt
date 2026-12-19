@@ -746,8 +746,9 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
+                            val isBannerFirstScan = scrapeStatus.currentTitle.startsWith("__FIRST_SCAN_")
                             Text(
-                                text = "Download copertine: ${scrapeStatus.percent}% (${scrapeStatus.current}/${scrapeStatus.total})",
+                                text = if (isBannerFirstScan) "${s.firstScanHeaderTitle} (${scrapeStatus.percent}%)" else "${s.downloadingCoversPct(scrapeStatus.percent)} (${scrapeStatus.current}/${scrapeStatus.total})",
                                 color = EasyTextPrimary,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
@@ -763,9 +764,11 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                             )
                         }
                         LinearProgressIndicator(
-                            progress = { scrapeStatus.percent / 100f },
+                            progress = { (scrapeStatus.percent / 100f).coerceIn(0f, 1f) },
                             color = EasyAccent,
                             trackColor = EasySurfaceVariant,
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
@@ -883,15 +886,23 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
             game = game,
             platformName = platName,
             onDismiss = { editMetadataTarget = null },
-            onSave = { title, year, genre, dev, desc, coverPath ->
+            onSave = { title, year, genre, dev, pub, players, rating, desc, coverPath, logoPath, logoCrop, ssPaths, vidUrl, vidPath ->
                 repo.updateGameMetadata(
                     gameId = game.id,
                     title = title,
                     releaseYear = year,
                     genre = genre,
                     developer = dev,
+                    publisher = pub,
+                    players = players,
+                    rating = rating,
                     description = desc,
-                    coverPath = coverPath
+                    coverPath = coverPath,
+                    logoPath = logoPath,
+                    logoCrop = logoCrop,
+                    screenshotPaths = ssPaths,
+                    videoUrl = vidUrl,
+                    videoPath = vidPath
                 )
                 editMetadataTarget = null
                 scope.launch {
@@ -1310,14 +1321,10 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
             onDismiss = { showScrapeCoversDialog = false },
             onOpenApiKeys = {
                 showApiKeysDialog = true
-                scope.launch {
-                    delay(90)
-                    showScrapeCoversDialog = false
-                }
             },
-            onStartScrape = { selectedPlatformIds, overwrite, clearBefore ->
+            onStartScrape = { selectedPlatformIds, overwrite, clearBefore, scrapeOpts ->
                 showScrapeProgressDialog = true
-                CoverScrapeService.start(context, selectedPlatformIds, overwrite, clearBefore)
+                CoverScrapeService.start(context, selectedPlatformIds, overwrite, clearBefore, scrapeOpts)
                 scope.launch {
                     delay(90)
                     showScrapeCoversDialog = false
@@ -1341,49 +1348,93 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
     }
 
     if (showScrapeProgressDialog && scrapeStatus.isRunning) {
-        AlertDialog(
+        androidx.compose.ui.window.Dialog(
             onDismissRequest = { /* Usa il pulsante Continua in background */ },
             properties = androidx.compose.ui.window.DialogProperties(
+                usePlatformDefaultWidth = false,
                 dismissOnBackPress = false,
                 dismissOnClickOutside = false
-            ),
-            containerColor = EasySurface,
-            title = {
-                Text(
-                    s.downloadingCoversPct(scrapeStatus.percent),
-                    color = EasyTextPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LinearProgressIndicator(
-                        progress = { scrapeStatus.percent / 100f },
-                        color = EasyAccent,
-                        trackColor = EasySurfaceVariant,
-                        gapSize = 0.dp,
-                        drawStopIndicator = {},
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
-                    Text(
-                        text = s.downloadProgressStats(scrapeStatus.current, scrapeStatus.total, scrapeStatus.downloaded),
-                        color = EasyTextPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (scrapeStatus.etaText.isNotBlank()) {
+            )
+        ) {
+            Surface(
+                color = EasySurface,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth(if (isLandscape) 0.86f else 0.92f)
+                    .widthIn(max = 500.dp)
+                    .heightIn(max = (cfg.screenHeightDp * 0.90f).dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Text(
-                            text = s.etaRemainingLabel(scrapeStatus.etaText),
+                            text = s.downloadCoversTitle,
+                            color = EasyTextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "${scrapeStatus.percent}%",
                             color = EasyAccent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp
                         )
                     }
-                    if (scrapeStatus.currentTitle.isNotBlank()) {
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (scrapeStatus.total <= 0) {
+                            LinearProgressIndicator(
+                                color = EasyAccent,
+                                trackColor = EasySurfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(10.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                progress = { (scrapeStatus.percent / 100f).coerceIn(0f, 1f) },
+                                color = EasyAccent,
+                                trackColor = EasySurfaceVariant,
+                                gapSize = 0.dp,
+                                drawStopIndicator = {},
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(10.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                            )
+                        }
                         val isFirstScanMsg = scrapeStatus.currentTitle.startsWith("__FIRST_SCAN_")
+                        Text(
+                            text = if (isFirstScanMsg) s.firstScanHeaderTitle else s.downloadProgressStats(scrapeStatus.current, scrapeStatus.total, scrapeStatus.downloaded),
+                            color = EasyTextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = if (scrapeStatus.etaText.isNotBlank()) s.etaRemainingLabel(scrapeStatus.etaText) else " ",
+                            color = EasyAccent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
+                        )
                         val displayStatus = when {
                             scrapeStatus.currentTitle.startsWith("__FIRST_SCAN_DL__:") ->
                                 s.firstScanDownloading(scrapeStatus.currentTitle.removePrefix("__FIRST_SCAN_DL__:"))
@@ -1396,9 +1447,10 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                             else -> scrapeStatus.currentTitle
                         }
                         Text(
-                            text = displayStatus,
+                            text = displayStatus.ifBlank { " " },
                             color = EasyTextSecondary,
                             fontSize = 12.sp,
+                            minLines = 2,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1411,36 +1463,46 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                             )
                         }
                     }
-                }
-            },
-            confirmButton = {
-                OutlinedButton(
-                    onClick = { showScrapeProgressDialog = false }
-                ) {
-                    Text(s.continueInBackground, color = EasyTextPrimary)
-                }
-            },
-            dismissButton = {
-                Button(
-                    onClick = {
-                        CoverScrapeService.cancel(context)
-                        showScrapeProgressDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC93B3B))
-                ) {
-                    Text(s.stop, color = Color.White, fontWeight = FontWeight.Bold)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = {
+                                CoverScrapeService.cancel(context)
+                                showScrapeProgressDialog = false
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC93B3B))
+                        ) {
+                            Text(s.stop, color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { showScrapeProgressDialog = false }
+                        ) {
+                            Text(s.continueInBackground, color = EasyTextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             }
-        )
+        }
     }
 
     coverSummaryDialog?.let { summary ->
-        val fieldLabels = mapOf(
-            "cover" to "Cover",
-            "description" to "Descrizione",
-            "developer" to "Sviluppatore",
-            "releaseYear" to "Anno",
-            "genre" to "Genere"
+        val fieldLabels = linkedMapOf(
+            "cover" to s.scrapeOptCovers,
+            "logo" to s.scrapeOptLogo,
+            "description" to s.descriptionPlot,
+            "genre" to s.genreLabel,
+            "releaseYear" to s.yearLabel,
+            "developer" to s.developerLabel,
+            "publisher" to s.publisherLabel,
+            "players" to s.playersLabel,
+            "rating" to s.ratingLabel,
+            "screenshots" to s.scrapeOptScreenshots,
+            "videoLink" to s.scrapeOptVideoLink,
+            "videoFile" to s.scrapeOptVideoDownload
         )
         AlertDialog(
             onDismissRequest = { coverSummaryDialog = null },
@@ -1471,8 +1533,7 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 14.sp
                         )
-                        listOf("cover", "description", "developer", "releaseYear", "genre").forEach { key ->
-                            val cnt = summary.missingCounts[key] ?: 0
+                        summary.missingCounts.forEach { (key, cnt) ->
                             Text(
                                 "• ${fieldLabels[key] ?: key}: $cnt",
                                 color = EasyTextSecondary,
@@ -1491,8 +1552,8 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                             val fileName = "missing_metadata_report_$ts.txt"
                             val reportText = buildString {
                                 appendLine("Riepilogo dati non trovati:")
-                                listOf("cover", "description", "developer", "releaseYear", "genre").forEach { k ->
-                                    appendLine("- ${fieldLabels[k] ?: k}: ${summary.missingCounts[k] ?: 0}")
+                                summary.missingCounts.forEach { (k, cnt) ->
+                                    appendLine("- ${fieldLabels[k] ?: k}: $cnt")
                                 }
                                 appendLine()
                                 appendLine("Dettaglio giochi (${summary.missingItems.size}):")
@@ -1619,7 +1680,7 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                 showPlatformEditor = false
                 editingPlatform = null
             },
-            onSave = { name, shortCode, iconAsset, badgeColorHex, exts, romUri, romLabel, emuPkg, emuCustom, scanSub, keepStruct ->
+            onSave = { name, shortCode, iconAsset, badgeColorHex, exts, romUri, romLabel, emuPkg, emuCustom, scanSub, keepStruct, vidMode ->
                 val wasEdit = editingPlatform != null
                 val (savedId, added) = repo.savePlatform(
                     editingId = editingPlatform?.id,
@@ -1633,7 +1694,8 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                     emulatorPackage = emuPkg,
                     emulatorCustomPath = emuCustom,
                     scanSubfolders = scanSub,
-                    keepFolderStructure = keepStruct
+                    keepFolderStructure = keepStruct,
+                    videoStorageMode = vidMode
                 )
                 showPlatformEditor = false
                 editingPlatform = null

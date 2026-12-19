@@ -17,6 +17,7 @@ import java.text.Normalizer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipInputStream
 import kotlin.math.max
@@ -41,19 +42,29 @@ data class ScrapedMetadata(
     val description: String = "",
     val releaseYear: String = "",
     val genre: String = "",
-    val developer: String = ""
+    val developer: String = "",
+    val publisher: String = "",
+    val players: String = "",
+    val rating: Double = 0.0,
+    val title: String = ""
 ) {
     fun isEmpty(): Boolean =
-        description.isBlank() && releaseYear.isBlank() && genre.isBlank() && developer.isBlank()
+        title.isBlank() && description.isBlank() && releaseYear.isBlank() && genre.isBlank() && developer.isBlank() &&
+            publisher.isBlank() && players.isBlank() && rating <= 0.0
 
     fun isIncomplete(): Boolean =
-        description.isBlank() || releaseYear.isBlank() || genre.isBlank() || developer.isBlank()
+        description.isBlank() || releaseYear.isBlank() || genre.isBlank() || developer.isBlank() ||
+            publisher.isBlank() || players.isBlank() || rating <= 0.0
 
     fun mergeMissing(other: ScrapedMetadata): ScrapedMetadata = ScrapedMetadata(
         description = description.ifBlank { other.description },
         releaseYear = releaseYear.ifBlank { other.releaseYear },
         genre = genre.ifBlank { other.genre },
-        developer = developer.ifBlank { other.developer }
+        developer = developer.ifBlank { other.developer },
+        publisher = publisher.ifBlank { other.publisher },
+        players = players.ifBlank { other.players },
+        rating = if (rating > 0.0) rating else other.rating,
+        title = title.ifBlank { other.title }
     )
 }
 
@@ -193,9 +204,11 @@ object CoverScraper {
     fun cleanTitle(raw: String): String {
         var t = raw
             .replace(RX_BRACKETS, " ")
+            .replace('_', ' ')
             .replace(RX_SCENE_TAGS, " ")
             .replace(RX_VERSION, " ")
-            .trim()
+            .replace(RX_SPACES, " ")
+            .trim(' ', '-')
         val commaArticle = RX_COMMA_END.find(t)
         if (commaArticle != null) {
             t = "${commaArticle.groupValues[2]} ${commaArticle.groupValues[1]}"
@@ -1633,29 +1646,31 @@ object CoverScraper {
             val args = (aliases + nq).toTypedArray()
             synchronized(db) {
                 db.rawQuery(
-                    "SELECT overview, genres, release_year, developer FROM games WHERE plat_low IN ($ph) AND norm = ? LIMIT 1",
+                    "SELECT name, overview, genres, release_year, developer FROM games WHERE plat_low IN ($ph) AND norm = ? LIMIT 1",
                     args
                 ).use { c ->
                     if (c.moveToFirst()) {
                         return ScrapedMetadata(
-                            description = c.getString(0) ?: "",
-                            genre = c.getString(1) ?: "",
-                            releaseYear = c.getString(2) ?: "",
-                            developer = c.getString(3) ?: ""
+                            title = (c.getString(0) ?: "").trim(),
+                            description = c.getString(1) ?: "",
+                            genre = c.getString(2) ?: "",
+                            releaseYear = c.getString(3) ?: "",
+                            developer = c.getString(4) ?: ""
                         )
                     }
                 }
                 db.rawQuery(
-                    "SELECT g.overview, g.genres, g.release_year, g.developer FROM alt_names a " +
+                    "SELECT g.name, g.overview, g.genres, g.release_year, g.developer FROM alt_names a " +
                         "JOIN games g ON g.id = a.game_id WHERE g.plat_low IN ($ph) AND a.norm = ? LIMIT 1",
                     args
                 ).use { c ->
                     if (c.moveToFirst()) {
                         return ScrapedMetadata(
-                            description = c.getString(0) ?: "",
-                            genre = c.getString(1) ?: "",
-                            releaseYear = c.getString(2) ?: "",
-                            developer = c.getString(3) ?: ""
+                            title = (c.getString(0) ?: "").trim(),
+                            description = c.getString(1) ?: "",
+                            genre = c.getString(2) ?: "",
+                            releaseYear = c.getString(3) ?: "",
+                            developer = c.getString(4) ?: ""
                         )
                     }
                 }
@@ -1668,17 +1683,18 @@ object CoverScraper {
                 val list = ArrayList<Pair<String, ScrapedMetadata>>()
                 synchronized(db) {
                     db.rawQuery(
-                        "SELECT norm, overview, genres, release_year, developer FROM games WHERE plat_low IN ($ph)",
+                        "SELECT norm, name, overview, genres, release_year, developer FROM games WHERE plat_low IN ($ph)",
                         aliases.toTypedArray()
                     ).use { c ->
                         while (c.moveToNext()) {
                             val n = c.getString(0) ?: continue
                             list.add(
                                 n to ScrapedMetadata(
-                                    description = c.getString(1) ?: "",
-                                    genre = c.getString(2) ?: "",
-                                    releaseYear = c.getString(3) ?: "",
-                                    developer = c.getString(4) ?: ""
+                                    title = (c.getString(1) ?: "").trim(),
+                                    description = c.getString(2) ?: "",
+                                    genre = c.getString(3) ?: "",
+                                    releaseYear = c.getString(4) ?: "",
+                                    developer = c.getString(5) ?: ""
                                 )
                             )
                         }
@@ -1757,10 +1773,11 @@ object CoverScraper {
         }
         if (bestId == null || bestGame == null) return null to ScrapedMetadata()
 
+        val tgdbTitle = bestGame.optString("game_title", "").trim()
         val overview = bestGame.optString("overview", "").trim()
         val relYear = Regex("\\b(19\\d{2}|20\\d{2})\\b")
             .find(bestGame.optString("release_date", ""))?.groupValues?.get(1).orEmpty()
-        val meta = ScrapedMetadata(description = overview, releaseYear = relYear)
+        val meta = ScrapedMetadata(title = tgdbTitle, description = overview, releaseYear = relYear)
 
         val boxart = root.optJSONObject("include")?.optJSONObject("boxart") ?: return null to meta
         val baseUrlObj = boxart.optJSONObject("base_url")
@@ -1887,8 +1904,32 @@ object CoverScraper {
             return enText.ifBlank { anyText }
         }
 
+        fun pickRegionName(arr: JSONArray?): String {
+            if (arr == null) return ""
+            val pref = listOf("us", "wor", "eu", "ss", "uk", "en", language.code)
+            for (reg in pref) {
+                for (idx in 0 until arr.length()) {
+                    val o = arr.optJSONObject(idx) ?: continue
+                    if (o.optString("region", "").lowercase() == reg) {
+                        val txt = o.optString("text", "").trim()
+                        if (txt.isNotBlank()) return txt
+                    }
+                }
+            }
+            for (idx in 0 until arr.length()) {
+                val txt = arr.optJSONObject(idx)?.optString("text", "").orEmpty().trim()
+                if (txt.isNotBlank()) return txt
+            }
+            return ""
+        }
+
+        val ssTitle = pickRegionName(j.optJSONArray("noms"))
         val synopsis = pickLangText(j.optJSONArray("synopsis"))
         val dev = j.optJSONObject("developpeur")?.optString("text", "").orEmpty().trim()
+        val pub = j.optJSONObject("editeur")?.optString("text", "").orEmpty().trim()
+        val players = j.optJSONObject("joueurs")?.optString("text", "").orEmpty().trim()
+        val ratingRaw = j.optJSONObject("note")?.optString("text", "").orEmpty().toDoubleOrNull()
+        val rating = if (ratingRaw != null && ratingRaw > 0.0) ((ratingRaw / 4.0).coerceIn(0.0, 5.0)) else 0.0
         val datesArr = j.optJSONArray("dates")
         var year = ""
         if (datesArr != null) {
@@ -1911,10 +1952,14 @@ object CoverScraper {
             }
         }
         val meta = ScrapedMetadata(
+            title = ssTitle,
             description = synopsis,
             releaseYear = year,
             genre = genreNames.distinct().take(2).joinToString(", "),
-            developer = dev
+            developer = dev,
+            publisher = pub,
+            players = players,
+            rating = rating
         )
 
         if (needCover) {
@@ -1951,6 +1996,61 @@ object CoverScraper {
             }
         }
         return null to meta
+    }
+
+    private fun fetchScreenScraperMediaUrls(
+        user: String,
+        password: String,
+        titleCandidates: List<String>,
+        language: AppLanguage,
+        platform: PlatformItem?,
+        maxScreenshots: Int,
+        needVideo: Boolean,
+        needLogo: Boolean = false
+    ): Triple<List<String>, String, String> {
+        val devId = BuildConfig.SS_DEV_ID
+        val devPw = BuildConfig.SS_DEV_PASSWORD
+        if (user.isBlank() || password.isBlank() || devId.isBlank() || devPw.isBlank()) return Triple(emptyList(), "", "")
+        val sysId = resolveScreenScraperSystemId(platform)
+        val baseAuth = "devid=${URLEncoder.encode(devId, "UTF-8")}" +
+            "&devpassword=${URLEncoder.encode(devPw, "UTF-8")}" +
+            "&softname=EasyLauncher&output=json" +
+            "&ssid=${URLEncoder.encode(user, "UTF-8")}" +
+            "&sspassword=${URLEncoder.encode(password, "UTF-8")}" +
+            (sysId?.let { "&systemeid=$it" } ?: "")
+        for (q in titleCandidates) {
+            if (q.isBlank()) continue
+            val searchUrl = "https://api.screenscraper.fr/api2/jeuRecherche.php?$baseAuth&recherche=${URLEncoder.encode(q, "UTF-8")}"
+            val raw = httpGetBytes(searchUrl, timeoutMs = 10_000)?.toString(Charsets.UTF_8) ?: continue
+            val root = runCatching { JSONObject(raw) }.getOrNull() ?: continue
+            val jeux = root.optJSONObject("response")?.optJSONArray("jeux") ?: continue
+            if (jeux.length() == 0) continue
+            val j = jeux.optJSONObject(0) ?: continue
+            val medias = j.optJSONArray("medias") ?: continue
+            val ssList = mutableListOf<String>()
+            var vid = ""
+            var vidNorm = ""
+            var wheelHd = ""
+            var wheel = ""
+            for (m in 0 until medias.length()) {
+                val med = medias.optJSONObject(m) ?: continue
+                val u = med.optString("url")
+                if (u.isBlank()) continue
+                when (med.optString("type")) {
+                    "ss", "sstitle" -> if (ssList.size < maxScreenshots) ssList += u
+                    "video-normalized" -> if (vidNorm.isBlank()) vidNorm = u
+                    "video" -> if (vid.isBlank()) vid = u
+                    "wheel-hd" -> if (wheelHd.isBlank()) wheelHd = u
+                    "wheel", "logo" -> if (wheel.isBlank()) wheel = u
+                }
+            }
+            val chosenVid = if (needVideo) vidNorm.ifBlank { vid } else ""
+            val chosenLogo = if (needLogo) wheelHd.ifBlank { wheel } else ""
+            if (ssList.isNotEmpty() || chosenVid.isNotBlank() || chosenLogo.isNotBlank()) {
+                return Triple(ssList, chosenVid, chosenLogo)
+            }
+        }
+        return Triple(emptyList(), "", "")
     }
 
     private fun tryScreenScraperWithMeta(
@@ -2351,11 +2451,13 @@ object CoverScraper {
             val normKey = normForMatch(comment)
             if (normKey.isBlank()) continue
             val prev = target[normKey] ?: ScrapedMetadata()
+            val datTitle = cleanTitle(comment)
+            val withTitle = if (prev.title.isBlank() && datTitle.isNotBlank()) prev.copy(title = datTitle) else prev
             target[normKey] = when (fieldKey) {
-                "developer" -> if (prev.developer.isBlank()) prev.copy(developer = value) else prev
-                "genre" -> if (prev.genre.isBlank()) prev.copy(genre = value) else prev
-                "releaseyear" -> if (prev.releaseYear.isBlank()) prev.copy(releaseYear = value) else prev
-                else -> prev
+                "developer" -> if (withTitle.developer.isBlank()) withTitle.copy(developer = value) else withTitle
+                "genre" -> if (withTitle.genre.isBlank()) withTitle.copy(genre = value) else withTitle
+                "releaseyear" -> if (withTitle.releaseYear.isBlank()) withTitle.copy(releaseYear = value) else withTitle
+                else -> withTitle
             }
         }
     }
@@ -2557,7 +2659,11 @@ object CoverScraper {
         return accumulated to wikiImgUrl
     }
 
-    private fun trySteamGrid(apiKey: String, cleaned: String): ByteArray? {
+    private fun trySteamGrid(
+        apiKey: String,
+        cleaned: String,
+        endpointTemplate: String = "grids/game/%d?dimensions=600x900"
+    ): ByteArray? {
         if (apiKey.isBlank() || cleaned.isBlank()) return null
         val headers = mapOf("Authorization" to "Bearer $apiKey")
         val bytes = httpGetBytes(
@@ -2577,8 +2683,9 @@ object CoverScraper {
             }
         }
         if (bestId == null || bestId <= 0) return null
+        val endpoint = endpointTemplate.format(bestId)
         val gridsBytes = httpGetBytes(
-            "https://www.steamgriddb.com/api/v2/grids/game/$bestId?dimensions=600x900",
+            "https://www.steamgriddb.com/api/v2/$endpoint",
             headers
         ) ?: return null
         val grids = runCatching { JSONObject(gridsBytes.toString(Charsets.UTF_8)).optJSONArray("data") }.getOrNull() ?: return null
@@ -2662,12 +2769,17 @@ object CoverScraper {
         targetPlatformIds: Set<Long>? = null,
         overwriteExisting: Boolean = false,
         language: AppLanguage = AppLanguage.EN,
+        scrapeOptions: ScrapeOptions = ScrapeOptions(),
         isCancelled: () -> Boolean = { false },
         onProgress: (current: Int, total: Int, gameTitle: String, downloadedSoFar: Int) -> Unit = { _, _, _, _ -> },
         onCoverSaved: (gameId: Long, coverPath: String) -> Unit = { _, _ -> },
-        onMetadataSaved: (gameId: Long, metadata: ScrapedMetadata) -> Unit = { _, _ -> }
+        onMetadataSaved: (gameId: Long, metadata: ScrapedMetadata) -> Unit = { _, _ -> },
+        onMediaSaved: (gameId: Long, screenshotPaths: List<String>, videoUrl: String, videoPath: String, logoPath: String) -> Unit = { _, _, _, _, _ -> }
     ): Pair<CoverScrapeSummary, Map<Long, String>> {
         val coversDir = File(context.filesDir, "covers").apply { mkdirs() }
+        val screenshotsDir = File(coversDir, "screenshots").apply { mkdirs() }
+        val videosDir = File(coversDir, "videos").apply { mkdirs() }
+        val logosDir = File(coversDir, "logos").apply { mkdirs() }
         val platformMap = platforms.associateBy { it.id }
         val indexCache = ConcurrentHashMap<String, List<String>>()
         val datMetaCache = ConcurrentHashMap<String, RepoDatIndex>()
@@ -2679,13 +2791,20 @@ object CoverScraper {
         }
         val updatedPaths = HashMap<Long, String>()
         val byPlatform = LinkedHashMap<String, Int>()
-        val missingCounts = linkedMapOf(
-            "cover" to 0,
-            "description" to 0,
-            "developer" to 0,
-            "releaseYear" to 0,
-            "genre" to 0
-        )
+        val missingCounts = linkedMapOf<String, Int>().apply {
+            if (scrapeOptions.downloadCovers) put("cover", 0)
+            if (scrapeOptions.downloadLogo) put("logo", 0)
+            if (scrapeOptions.downloadDescription) put("description", 0)
+            if (scrapeOptions.downloadGenre) put("genre", 0)
+            if (scrapeOptions.downloadReleaseYear) put("releaseYear", 0)
+            if (scrapeOptions.downloadDeveloper) put("developer", 0)
+            if (scrapeOptions.downloadPublisher) put("publisher", 0)
+            if (scrapeOptions.downloadPlayers) put("players", 0)
+            if (scrapeOptions.downloadRating) put("rating", 0)
+            if (scrapeOptions.downloadScreenshots) put("screenshots", 0)
+            if (scrapeOptions.downloadVideoLink) put("videoLink", 0)
+            if (scrapeOptions.downloadVideoFile) put("videoFile", 0)
+        }
         val missingItems = ArrayList<MissingMetadataItem>()
         val statsLock = Any()
 
@@ -2731,15 +2850,22 @@ object CoverScraper {
             val futures = targetGames.map { game ->
                 pool.submit {
                     if (isCancelled()) return@submit
-                    val hasCover = !overwriteExisting && game.coverPath.isNotBlank() && File(game.coverPath).exists()
-                    val needsMeta = game.description.isBlank() ||
-                        game.description.startsWith("File ROM rilevato", ignoreCase = true) ||
-                        game.releaseYear.isBlank() ||
-                        game.genre.isBlank() ||
-                        game.genre.startsWith("ROM", ignoreCase = true) ||
-                        game.developer.isBlank() ||
-                        "?" in game.developer
-                    if (hasCover && !needsMeta) {
+                    val hasCover = !scrapeOptions.downloadCovers || (!overwriteExisting && game.coverPath.isNotBlank() && File(game.coverPath).exists())
+                    val needDesc = scrapeOptions.downloadDescription && (overwriteExisting || game.description.isBlank() || game.description.startsWith("File ROM rilevato", ignoreCase = true))
+                    val needYear = scrapeOptions.downloadReleaseYear && (overwriteExisting || game.releaseYear.isBlank())
+                    val needGenre = scrapeOptions.downloadGenre && (overwriteExisting || game.genre.isBlank() || game.genre.startsWith("ROM", ignoreCase = true))
+                    val needDev = scrapeOptions.downloadDeveloper && (overwriteExisting || game.developer.isBlank() || "?" in game.developer)
+                    val needPub = scrapeOptions.downloadPublisher && (overwriteExisting || game.publisher.isBlank())
+                    val needPlayers = scrapeOptions.downloadPlayers && (overwriteExisting || game.players.isBlank())
+                    val needRating = scrapeOptions.downloadRating && (overwriteExisting || game.rating <= 0.0)
+                    val needsMeta = needDesc || needYear || needGenre || needDev || needPub || needPlayers || needRating
+                    val needsLogo = scrapeOptions.downloadLogo && (overwriteExisting || game.logoPath.isBlank() || !File(game.logoPath).exists())
+                    val existingSs = game.screenshotPaths.filter { File(it).exists() }
+                    val needsScreenshots = scrapeOptions.downloadScreenshots && (overwriteExisting || existingSs.size < scrapeOptions.maxScreenshots)
+                    val needsVideoLink = scrapeOptions.downloadVideoLink && (overwriteExisting || game.videoUrl.isBlank())
+                    val needsVideoFile = scrapeOptions.downloadVideoFile && (overwriteExisting || game.videoPath.isBlank() || !File(game.videoPath).exists())
+                    val needsVideo = needsVideoLink || needsVideoFile
+                    if (hasCover && !needsMeta && !needsLogo && !needsScreenshots && !needsVideo) {
                         val done = completedCount.incrementAndGet()
                         synchronized(statsLock) {
                             alreadyPresent++
@@ -2793,9 +2919,14 @@ object CoverScraper {
                 collectedMeta = collectedMeta.mergeMissing(datMeta)
             }
 
-            // Ordine globale identico a Beacon:
-            // 1. Libretro -> 2. ArcadeDB (se Arcade) -> 3. TheGamesDB -> 4. ScreenScraper -> 5. IGDB -> 6. SteamGridDB -> 7. LaunchBox
-            if (!hasCover) {
+            // Ordine allineato ai profili di default EasyLauncher Desktop:
+            // - Retro / DS / Wii / Generico: Libretro -> ScreenScraper -> IGDB -> LaunchBox -> TheGamesDB -> SteamGridDB -> Wikipedia
+            // - Arcade: Libretro -> ArcadeDB -> ScreenScraper -> IGDB -> LaunchBox -> TheGamesDB -> SteamGridDB
+            // - Console/Nintendo moderne (Switch/Wii U/3DS/PS3/Vita/Xbox): LaunchBox -> ScreenScraper -> IGDB -> TheGamesDB -> Libretro -> SteamGridDB
+            val platKeyLower = plat.name.lowercase()
+            val isModernConsole = listOf("switch", "wii u", "wiiu", "3ds", "ps3", "playstation 3", "vita", "xbox")
+                .any { it in platKeyLower }
+            if (!hasCover && !isModernConsole) {
                 imgBytes = tryLibretro(plat, effectiveRawStem, titleCandidates, language, indexCache)
                 if (imgBytes == null && isArcadePlatform(plat)) {
                     for (altPlatName in listOf("SNK - Neo Geo", "FBNeo - Arcade Games")) {
@@ -2821,10 +2952,10 @@ object CoverScraper {
                     }
                 }
             }
-            if ((imgBytes == null && !hasCover || (needsMeta && collectedMeta.isIncomplete())) && apiKeys.theGamesDbKey.isNotBlank()) {
-                for (q in titleCandidates) {
-                    val (b, m) = tryTheGamesDbWithMeta(apiKeys.theGamesDbKey, q, plat, tgdbPlatformsCache)
-                    if (imgBytes == null && b != null) imgBytes = b
+            if (isModernConsole && ((!hasCover && imgBytes == null) || (needsMeta && collectedMeta.isIncomplete()))) {
+                for (q in arcadeTitleCandidates) {
+                    val (b, m) = tryLaunchBoxWithMeta(q, plat)
+                    if (!hasCover && imgBytes == null && b != null) imgBytes = b
                     collectedMeta = collectedMeta.mergeMissing(m)
                     if ((hasCover || imgBytes != null) && !collectedMeta.isIncomplete()) break
                 }
@@ -2871,17 +3002,28 @@ object CoverScraper {
                     if ((hasCover || imgBytes != null) && !collectedMeta.isIncomplete()) break
                 }
             }
+            if (!isModernConsole && ((!hasCover && imgBytes == null) || (needsMeta && collectedMeta.isIncomplete()))) {
+                for (q in arcadeTitleCandidates) {
+                    val (b, m) = tryLaunchBoxWithMeta(q, plat)
+                    if (!hasCover && imgBytes == null && b != null) imgBytes = b
+                    collectedMeta = collectedMeta.mergeMissing(m)
+                    if ((hasCover || imgBytes != null) && !collectedMeta.isIncomplete()) break
+                }
+            }
+            if ((imgBytes == null && !hasCover || (needsMeta && collectedMeta.isIncomplete())) && apiKeys.theGamesDbKey.isNotBlank()) {
+                for (q in titleCandidates) {
+                    val (b, m) = tryTheGamesDbWithMeta(apiKeys.theGamesDbKey, q, plat, tgdbPlatformsCache)
+                    if (imgBytes == null && b != null) imgBytes = b
+                    collectedMeta = collectedMeta.mergeMissing(m)
+                    if ((hasCover || imgBytes != null) && !collectedMeta.isIncomplete()) break
+                }
+            }
+            if (!hasCover && imgBytes == null && isModernConsole) {
+                imgBytes = tryLibretro(plat, effectiveRawStem, titleCandidates, language, indexCache)
+            }
             if (!hasCover && imgBytes == null && apiKeys.steamGridKey.isNotBlank()) {
                 for (q in titleCandidates) {
                     imgBytes = trySteamGrid(apiKeys.steamGridKey, q)
-                    if (imgBytes != null) break
-                }
-            }
-            if (!hasCover && imgBytes == null) {
-                for (q in arcadeTitleCandidates) {
-                    val (b, m) = tryLaunchBoxWithMeta(q, plat)
-                    if (b != null) imgBytes = b
-                    collectedMeta = collectedMeta.mergeMissing(m)
                     if (imgBytes != null) break
                 }
             }
@@ -2999,11 +3141,119 @@ object CoverScraper {
             }
 
             synchronized(statsLock) {
-                if (!collectedMeta.isEmpty()) {
-                    onMetadataSaved(game.id, collectedMeta)
+                if (collectedMeta.title.isBlank() && !crcNoIntroName.isNullOrBlank()) {
+                    collectedMeta = collectedMeta.copy(title = cleanTitle(crcNoIntroName))
+                }
+                val filteredMeta = ScrapedMetadata(
+                    description = if (scrapeOptions.downloadDescription) collectedMeta.description else "",
+                    releaseYear = if (scrapeOptions.downloadReleaseYear) collectedMeta.releaseYear else "",
+                    genre = if (scrapeOptions.downloadGenre) collectedMeta.genre else "",
+                    developer = if (scrapeOptions.downloadDeveloper) collectedMeta.developer else "",
+                    publisher = if (scrapeOptions.downloadPublisher) collectedMeta.publisher else "",
+                    players = if (scrapeOptions.downloadPlayers) collectedMeta.players else "",
+                    rating = if (scrapeOptions.downloadRating) collectedMeta.rating else 0.0,
+                    title = collectedMeta.title.trim()
+                )
+                if (!filteredMeta.isEmpty()) {
+                    onMetadataSaved(game.id, filteredMeta)
+                }
+
+                val savedSs = if (needsScreenshots) existingSs.toMutableList() else mutableListOf()
+                var savedVideoUrl = game.videoUrl
+                var savedVideoPath = game.videoPath
+                var savedLogoPath = game.logoPath
+                if (needsLogo) {
+                    val lbLogoBytes = tryLibretro(plat, effectiveRawStem, arcadeTitleCandidates, language, indexCache, folderKinds = listOf("Named_Logos"))
+                    if (lbLogoBytes != null && lbLogoBytes.size > 200) {
+                        val lf = File(logosDir, "logo_${game.id}.png")
+                        runCatching {
+                            lf.writeBytes(lbLogoBytes)
+                            savedLogoPath = lf.absolutePath
+                        }
+                    }
+                }
+                if (needsScreenshots && savedSs.size < scrapeOptions.maxScreenshots) {
+                    for (kind in listOf("Named_Snaps", "Named_Titles")) {
+                        if (savedSs.size >= scrapeOptions.maxScreenshots) break
+                        val ssBytes = tryLibretro(plat, effectiveRawStem, arcadeTitleCandidates, language, indexCache, folderKinds = listOf(kind))
+                        if (ssBytes != null && ssBytes.size > 200) {
+                            val ssFile = File(screenshotsDir, "ss_${game.id}_${savedSs.size}.png")
+                            runCatching {
+                                ssFile.writeBytes(ssBytes)
+                                savedSs += ssFile.absolutePath
+                            }
+                        }
+                    }
+                }
+                if ((needsScreenshots && savedSs.size < scrapeOptions.maxScreenshots) || needsVideo || (needsLogo && savedLogoPath.isBlank())) {
+                    if (apiKeys.screenScraperUser.isNotBlank() && apiKeys.screenScraperPassword.isNotBlank()) {
+                        val (ssUrls, vidUrl, logoUrl) = fetchScreenScraperMediaUrls(
+                            user = apiKeys.screenScraperUser,
+                            password = apiKeys.screenScraperPassword,
+                            titleCandidates = arcadeTitleCandidates,
+                            language = language,
+                            platform = plat,
+                            maxScreenshots = (scrapeOptions.maxScreenshots - savedSs.size).coerceAtLeast(0),
+                            needVideo = needsVideo,
+                            needLogo = needsLogo && savedLogoPath.isBlank()
+                        )
+                        if (needsLogo && savedLogoPath.isBlank() && logoUrl.isNotBlank()) {
+                            val lBytes = httpGetBytes(logoUrl, timeoutMs = 10_000)
+                            if (lBytes != null && lBytes.size > 200) {
+                                val lf = File(logosDir, "logo_${game.id}.png")
+                                runCatching {
+                                    lf.writeBytes(lBytes)
+                                    savedLogoPath = lf.absolutePath
+                                }
+                            }
+                        }
+                        for (u in ssUrls) {
+                            if (savedSs.size >= scrapeOptions.maxScreenshots) break
+                            val bytes = httpGetBytes(u, timeoutMs = 10_000)
+                            if (bytes != null && bytes.size > 200) {
+                                val ssFile = File(screenshotsDir, "ss_${game.id}_${savedSs.size}.jpg")
+                                runCatching {
+                                    ssFile.writeBytes(bytes)
+                                    savedSs += ssFile.absolutePath
+                                }
+                            }
+                        }
+                        if (needsVideo && vidUrl.isNotBlank()) {
+                            if (needsVideoLink) {
+                                savedVideoUrl = vidUrl
+                            }
+                            if (needsVideoFile) {
+                                val vidBytes = httpGetBytes(vidUrl, timeoutMs = 30_000)
+                                if (vidBytes != null && vidBytes.size in 1024..(50 * 1024 * 1024)) {
+                                    val vf = File(videosDir, "vid_${game.id}.mp4")
+                                    runCatching {
+                                        vf.writeBytes(vidBytes)
+                                        savedVideoPath = vf.absolutePath
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (needsLogo && savedLogoPath.isBlank() && apiKeys.steamGridKey.isNotBlank()) {
+                    for (q in arcadeTitleCandidates) {
+                        val sgLogoBytes = trySteamGrid(apiKeys.steamGridKey, q, "logos/game/%d")
+                        if (sgLogoBytes != null) {
+                            val lf = File(logosDir, "logo_${game.id}.png")
+                            runCatching {
+                                lf.writeBytes(sgLogoBytes)
+                                savedLogoPath = lf.absolutePath
+                            }
+                            break
+                        }
+                    }
+                }
+                if (savedSs.isNotEmpty() || savedVideoUrl != game.videoUrl || savedVideoPath != game.videoPath || savedLogoPath != game.logoPath) {
+                    onMediaSaved(game.id, savedSs, savedVideoUrl, savedVideoPath, savedLogoPath)
                 }
 
                 val finalHasCover = hasCover || (imgBytes != null && imgBytes.size > 200)
+                val finalLogoOk = savedLogoPath.isNotBlank() && File(savedLogoPath).exists()
                 val finalDesc = if (game.description.isNotBlank() && !game.description.startsWith("File ROM rilevato", ignoreCase = true)) {
                     game.description
                 } else {
@@ -3020,26 +3270,61 @@ object CoverScraper {
                 } else {
                     collectedMeta.developer
                 }
+                val finalPub = game.publisher.ifBlank { collectedMeta.publisher }
+                val finalPlayers = game.players.ifBlank { collectedMeta.players }
+                val finalRating = if (game.rating > 0.0) game.rating else collectedMeta.rating
+                val finalHasScreenshots = savedSs.any { File(it).exists() }
+                val finalHasVideoLink = savedVideoUrl.isNotBlank()
+                val finalHasVideoFile = savedVideoPath.isNotBlank() && File(savedVideoPath).exists()
+
                 val missFields = buildList {
-                    if (!finalHasCover) {
+                    if (scrapeOptions.downloadCovers && !finalHasCover) {
                         missingCounts["cover"] = (missingCounts["cover"] ?: 0) + 1
                         add("cover")
                     }
-                    if (finalDesc.isBlank()) {
+                    if (scrapeOptions.downloadLogo && !finalLogoOk) {
+                        missingCounts["logo"] = (missingCounts["logo"] ?: 0) + 1
+                        add("logo")
+                    }
+                    if (scrapeOptions.downloadDescription && finalDesc.isBlank()) {
                         missingCounts["description"] = (missingCounts["description"] ?: 0) + 1
                         add("description")
                     }
-                    if (finalDev.isBlank()) {
-                        missingCounts["developer"] = (missingCounts["developer"] ?: 0) + 1
-                        add("developer")
+                    if (scrapeOptions.downloadGenre && finalGenre.isBlank()) {
+                        missingCounts["genre"] = (missingCounts["genre"] ?: 0) + 1
+                        add("genre")
                     }
-                    if (finalYear.isBlank()) {
+                    if (scrapeOptions.downloadReleaseYear && finalYear.isBlank()) {
                         missingCounts["releaseYear"] = (missingCounts["releaseYear"] ?: 0) + 1
                         add("releaseYear")
                     }
-                    if (finalGenre.isBlank()) {
-                        missingCounts["genre"] = (missingCounts["genre"] ?: 0) + 1
-                        add("genre")
+                    if (scrapeOptions.downloadDeveloper && finalDev.isBlank()) {
+                        missingCounts["developer"] = (missingCounts["developer"] ?: 0) + 1
+                        add("developer")
+                    }
+                    if (scrapeOptions.downloadPublisher && finalPub.isBlank()) {
+                        missingCounts["publisher"] = (missingCounts["publisher"] ?: 0) + 1
+                        add("publisher")
+                    }
+                    if (scrapeOptions.downloadPlayers && finalPlayers.isBlank()) {
+                        missingCounts["players"] = (missingCounts["players"] ?: 0) + 1
+                        add("players")
+                    }
+                    if (scrapeOptions.downloadRating && finalRating <= 0.0) {
+                        missingCounts["rating"] = (missingCounts["rating"] ?: 0) + 1
+                        add("rating")
+                    }
+                    if (scrapeOptions.downloadScreenshots && !finalHasScreenshots) {
+                        missingCounts["screenshots"] = (missingCounts["screenshots"] ?: 0) + 1
+                        add("screenshots")
+                    }
+                    if (scrapeOptions.downloadVideoLink && !finalHasVideoLink) {
+                        missingCounts["videoLink"] = (missingCounts["videoLink"] ?: 0) + 1
+                        add("videoLink")
+                    }
+                    if (scrapeOptions.downloadVideoFile && !finalHasVideoFile) {
+                        missingCounts["videoFile"] = (missingCounts["videoFile"] ?: 0) + 1
+                        add("videoFile")
                     }
                 }
                 if (missFields.isNotEmpty()) {
@@ -3058,7 +3343,14 @@ object CoverScraper {
                 val addedNewMeta = (!hadDesc && collectedMeta.description.isNotBlank()) ||
                     (!hadYear && collectedMeta.releaseYear.isNotBlank()) ||
                     (!hadGenre && collectedMeta.genre.isNotBlank()) ||
-                    (!hadDev && collectedMeta.developer.isNotBlank())
+                    (!hadDev && collectedMeta.developer.isNotBlank()) ||
+                    (game.publisher.isBlank() && collectedMeta.publisher.isNotBlank()) ||
+                    (game.players.isBlank() && collectedMeta.players.isNotBlank()) ||
+                    (game.rating <= 0.0 && collectedMeta.rating > 0.0) ||
+                    (savedLogoPath != game.logoPath && savedLogoPath.isNotBlank()) ||
+                    (savedSs.size > existingSs.size) ||
+                    (savedVideoUrl != game.videoUrl && savedVideoUrl.isNotBlank()) ||
+                    (savedVideoPath != game.videoPath && savedVideoPath.isNotBlank())
 
                 if (hasCover) {
                     if (needsMeta && !addedNewMeta) {
@@ -3089,9 +3381,18 @@ object CoverScraper {
             for (f in futures) {
                 if (isCancelled()) {
                     f.cancel(true)
-                } else {
-                    runCatching { f.get() }
+                    pool.shutdownNow()
+                    break
                 }
+                while (!f.isDone) {
+                    if (isCancelled()) {
+                        f.cancel(true)
+                        pool.shutdownNow()
+                        break
+                    }
+                    runCatching { f.get(250, TimeUnit.MILLISECONDS) }
+                }
+                if (isCancelled()) break
             }
         } finally {
             pool.shutdownNow()

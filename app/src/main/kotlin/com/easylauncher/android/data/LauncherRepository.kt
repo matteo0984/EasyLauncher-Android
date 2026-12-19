@@ -65,7 +65,10 @@ class LauncherRepository(private val context: Context? = null) {
                         emulatorCustomPath = o.optString("emulatorCustomPath", ""),
                         scanSubfolders = o.optBoolean("scanSubfolders", true),
                         keepFolderStructure = o.optBoolean("keepFolderStructure", false),
-                        sortOrder = o.optInt("sortOrder", i)
+                        sortOrder = o.optInt("sortOrder", i),
+                        videoStorageMode = runCatching {
+                            VideoStorageMode.valueOf(o.optString("videoStorageMode", VideoStorageMode.LINK.name))
+                        }.getOrDefault(VideoStorageMode.LINK)
                     )
                 }
 
@@ -115,7 +118,16 @@ class LauncherRepository(private val context: Context? = null) {
                         raAchievementsUnlocked = o.optInt("raAchievementsUnlocked", 0),
                         status = runCatching { GameStatus.valueOf(o.optString("status", GameStatus.NONE.name)) }
                             .getOrDefault(GameStatus.NONE),
-                        lastPlayedAt = o.optLong("lastPlayedAt", 0L)
+                        lastPlayedAt = o.optLong("lastPlayedAt", 0L),
+                        screenshotPaths = (0 until (o.optJSONArray("screenshotPaths")?.length() ?: 0))
+                            .mapNotNull { idx -> o.optJSONArray("screenshotPaths")?.optString(idx)?.takeIf { it.isNotBlank() } },
+                        videoUrl = o.optString("videoUrl", ""),
+                        videoPath = o.optString("videoPath", ""),
+                        publisher = o.optString("publisher", ""),
+                        players = o.optString("players", ""),
+                        rating = o.optDouble("rating", 0.0).takeIf { !it.isNaN() } ?: 0.0,
+                        logoPath = o.optString("logoPath", ""),
+                        logoCrop = o.optBoolean("logoCrop", false)
                     )
                 }
                 val akObj = root.optJSONObject("apiKeys")
@@ -201,6 +213,7 @@ class LauncherRepository(private val context: Context? = null) {
                         put("scanSubfolders", p.scanSubfolders)
                         put("keepFolderStructure", p.keepFolderStructure)
                         put("sortOrder", p.sortOrder)
+                        if (p.videoStorageMode != VideoStorageMode.LINK) put("videoStorageMode", p.videoStorageMode.name)
                     }
                 )
             }
@@ -238,6 +251,14 @@ class LauncherRepository(private val context: Context? = null) {
                         if (g.raAchievementsUnlocked > 0) put("raAchievementsUnlocked", g.raAchievementsUnlocked)
                         if (g.status != GameStatus.NONE) put("status", g.status.name)
                         if (g.lastPlayedAt > 0L) put("lastPlayedAt", g.lastPlayedAt)
+                        if (g.screenshotPaths.isNotEmpty()) put("screenshotPaths", JSONArray(g.screenshotPaths))
+                        if (g.videoUrl.isNotBlank()) put("videoUrl", g.videoUrl)
+                        if (g.videoPath.isNotBlank()) put("videoPath", g.videoPath)
+                        if (g.publisher.isNotBlank()) put("publisher", g.publisher)
+                        if (g.players.isNotBlank()) put("players", g.players)
+                        if (g.rating > 0.0) put("rating", g.rating)
+                        if (g.logoPath.isNotBlank()) put("logoPath", g.logoPath)
+                    if (g.logoCrop) put("logoCrop", true)
                         if (g.extraDiscs.isNotEmpty()) {
                             put("extraDiscs", JSONArray().apply {
                                 g.extraDiscs.forEach { d ->
@@ -307,7 +328,8 @@ class LauncherRepository(private val context: Context? = null) {
         emulatorPackage: String,
         emulatorCustomPath: String,
         scanSubfolders: Boolean = true,
-        keepFolderStructure: Boolean = false
+        keepFolderStructure: Boolean = false,
+        videoStorageMode: VideoStorageMode = VideoStorageMode.LINK
     ): Pair<Long, Int> {
         val cleanName = name.trim().ifEmpty { "Piattaforma" }
         val cleanExts = romExtensions.map { it.trim().trimStart('.').lowercase() }.filter { it.isNotEmpty() }.distinct()
@@ -332,7 +354,8 @@ class LauncherRepository(private val context: Context? = null) {
                             emulatorPackage = emulatorPackage.trim(),
                             emulatorCustomPath = emulatorCustomPath.trim(),
                             scanSubfolders = scanSubfolders,
-                            keepFolderStructure = cleanKeep
+                            keepFolderStructure = cleanKeep,
+                            videoStorageMode = videoStorageMode
                         )
                     }
                 )
@@ -354,7 +377,8 @@ class LauncherRepository(private val context: Context? = null) {
                     emulatorCustomPath = emulatorCustomPath.trim(),
                     scanSubfolders = scanSubfolders,
                     keepFolderStructure = cleanKeep,
-                    sortOrder = nextOrder
+                    sortOrder = nextOrder,
+                    videoStorageMode = videoStorageMode
                 )
                 cur.copy(platforms = cur.platforms + item)
             }
@@ -495,8 +519,16 @@ class LauncherRepository(private val context: Context? = null) {
         releaseYear: String,
         genre: String,
         developer: String,
+        publisher: String,
+        players: String,
+        rating: Double,
         description: String,
-        coverPath: String
+        coverPath: String,
+        logoPath: String,
+        logoCrop: Boolean,
+        screenshotPaths: List<String>,
+        videoUrl: String,
+        videoPath: String
     ) {
         val cleanTitle = title.trim()
         updateAndPersist { cur ->
@@ -508,8 +540,16 @@ class LauncherRepository(private val context: Context? = null) {
                             releaseYear = releaseYear.trim(),
                             genre = genre.trim(),
                             developer = developer.trim(),
+                            publisher = publisher.trim(),
+                            players = players.trim(),
+                            rating = rating.coerceIn(0.0, 5.0),
                             description = description.trim(),
-                            coverPath = coverPath.trim()
+                            coverPath = coverPath.trim(),
+                            logoPath = logoPath.trim(),
+                            logoCrop = logoCrop && logoPath.isNotBlank(),
+                            screenshotPaths = screenshotPaths.filter { it.isNotBlank() },
+                            videoUrl = videoUrl.trim(),
+                            videoPath = videoPath.trim()
                         )
                     } else g
                 }
@@ -521,10 +561,18 @@ class LauncherRepository(private val context: Context? = null) {
         val curState = _state.value
         val expandedIds = platformIds?.let { CoverScraper.expandPlatformIds(curState.platforms, it) }
         curState.games.forEach { g ->
-            if ((expandedIds == null || g.platformId in expandedIds) && g.coverPath.isNotBlank()) {
-                runCatching {
-                    val f = File(g.coverPath)
-                    if (f.exists()) f.delete()
+            if (expandedIds == null || g.platformId in expOrAll(expandedIds)) {
+                if (g.coverPath.isNotBlank()) {
+                    runCatching { File(g.coverPath).takeIf { it.exists() }?.delete() }
+                }
+                g.screenshotPaths.forEach { sp ->
+                    runCatching { File(sp).takeIf { it.exists() }?.delete() }
+                }
+                if (g.videoPath.isNotBlank()) {
+                    runCatching { File(g.videoPath).takeIf { it.exists() }?.delete() }
+                }
+                if (g.logoPath.isNotBlank()) {
+                    runCatching { File(g.logoPath).takeIf { it.exists() }?.delete() }
                 }
             }
         }
@@ -538,7 +586,40 @@ class LauncherRepository(private val context: Context? = null) {
                             description = "",
                             releaseYear = "",
                             genre = "",
-                            developer = ""
+                            developer = "",
+                            screenshotPaths = emptyList(),
+                            videoUrl = "",
+                            videoPath = "",
+                            publisher = "",
+                            players = "",
+                            rating = 0.0,
+                            logoPath = "",
+                        logoCrop = false
+                        )
+                    } else g
+                }
+            )
+        }
+    }
+
+    private fun expOrAll(ids: Set<Long>): Set<Long> = ids
+
+    fun updateGameMedia(
+        gameId: Long,
+        screenshotPaths: List<String>? = null,
+        videoUrl: String? = null,
+        videoPath: String? = null,
+        logoPath: String? = null
+    ) {
+        updateAndPersist { cur ->
+            cur.copy(
+                games = cur.games.map { g ->
+                    if (g.id == gameId) {
+                        g.copy(
+                            screenshotPaths = screenshotPaths ?: g.screenshotPaths,
+                            videoUrl = videoUrl ?: g.videoUrl,
+                            videoPath = videoPath ?: g.videoPath,
+                            logoPath = logoPath ?: g.logoPath
                         )
                     } else g
                 }
@@ -557,11 +638,28 @@ class LauncherRepository(private val context: Context? = null) {
                         val hasPlaceholderGenre = g.genre.isBlank() ||
                             g.genre.startsWith("ROM", ignoreCase = true)
                         val hasBadDev = g.developer.isBlank() || "?" in g.developer
+                        val decodedLast = runCatching { android.net.Uri.parse(g.romUri).lastPathSegment }
+                            .getOrNull()
+                            .orEmpty()
+                            .ifBlank { g.romUri }
+                        val rawStem = decodedLast
+                            .substringAfterLast('/')
+                            .substringAfterLast(':')
+                            .substringBeforeLast('.')
+                        val autoTitle = CoverScraper.cleanTitle(rawStem)
+                        val legacyAutoTitle = rawStem.replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), "").trim()
+                        val isAutoTitle = g.title.isBlank() ||
+                            g.title.equals(autoTitle, ignoreCase = true) ||
+                            g.title.equals(legacyAutoTitle, ignoreCase = true)
                         g.copy(
+                            title = if (meta.title.isNotBlank() && isAutoTitle) meta.title else g.title,
                             description = if (hasPlaceholderDesc && meta.description.isNotBlank()) meta.description else g.description,
                             releaseYear = if (g.releaseYear.isBlank() && meta.releaseYear.isNotBlank()) meta.releaseYear else g.releaseYear,
                             genre = if (hasPlaceholderGenre && meta.genre.isNotBlank()) meta.genre else g.genre,
-                            developer = if (hasBadDev && meta.developer.isNotBlank()) meta.developer else g.developer
+                            developer = if (hasBadDev && meta.developer.isNotBlank()) meta.developer else g.developer,
+                            publisher = if (g.publisher.isBlank() && meta.publisher.isNotBlank()) meta.publisher else g.publisher,
+                            players = if (g.players.isBlank() && meta.players.isNotBlank()) meta.players else g.players,
+                            rating = if (g.rating <= 0.0 && meta.rating > 0.0) meta.rating else g.rating
                         )
                     } else g
                 }
@@ -741,9 +839,7 @@ class LauncherRepository(private val context: Context? = null) {
                 continue
             }
             val ext = d.fileName.substringAfterLast('.', "").lowercase()
-            val cleanTitle = d.fileName.substringBeforeLast('.')
-                .replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), "")
-                .trim()
+            val cleanTitle = CoverScraper.cleanTitle(d.fileName.substringBeforeLast('.'))
                 .ifEmpty { d.fileName }
             newGames += GameItem(
                 id = nextGameId++,
@@ -1135,9 +1231,7 @@ class LauncherRepository(private val context: Context? = null) {
             for ((fileName, uri) in discovered) {
                 val ext = fileName.substringAfterLast('.', "").lowercase()
                 val platId = extToPlatform[ext] ?: continue
-                val cleanTitle = fileName.substringBeforeLast('.')
-                    .replace(Regex("\\([^)]*\\)|\\[[^]]*]"), "")
-                    .trim()
+                val cleanTitle = CoverScraper.cleanTitle(fileName.substringBeforeLast('.'))
                     .ifEmpty { fileName }
                 if (newGames.none { it.romUri == uri.toString() }) {
                     newGames += GameItem(

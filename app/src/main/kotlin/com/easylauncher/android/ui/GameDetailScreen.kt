@@ -30,6 +30,7 @@ import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -73,6 +74,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -199,6 +201,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun GameDetailScreen(
     game: GameItem,
@@ -242,10 +245,30 @@ internal fun GameDetailScreen(
             }
         }
     }
+    LaunchedEffect(game.id, apiKeys.raUsername, apiKeys.raApiKey) {
+        if (apiKeys.hasRetroAchievements() && platform?.shortCode != "AND" && game.raAchievementsTotal == 0 && !isSyncingRa) {
+            isSyncingRa = true
+            val res = com.easylauncher.android.data.RetroAchievementsClient.fetchGameProgress(
+                context = context,
+                username = apiKeys.raUsername,
+                apiKey = apiKeys.raApiKey,
+                platformName = platform?.name.orEmpty(),
+                title = game.title,
+                romUri = game.romUri,
+                knownRaId = game.raGameId
+            )
+            isSyncingRa = false
+            if (res != null) {
+                raProgress = res
+                onUpdateRetroAchievements(res.raGameId, res.total, res.unlocked)
+            }
+        }
+    }
     var selectedDiscIdx by remember(game.id) { mutableStateOf(0) }
     val selectedDiscUri = game.extraDiscs.getOrNull(selectedDiscIdx)?.uri
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val detailCover = rememberFileBitmap(game.coverPath)
+    var showZoomedCover by remember(game.id) { mutableStateOf(false) }
     val playBtnFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(game.id, resumeFocusTick) {
         delay(60)
@@ -258,36 +281,59 @@ internal fun GameDetailScreen(
         .orEmpty()
 
     val coverBox: @Composable (Modifier) -> Unit = { boxMod ->
-        Box(
-            modifier = boxMod
-                .aspectRatio(detailRatio)
-                .clip(RoundedCornerShape(12.dp))
-                .then(
-                    if (detailCover == null) {
-                        Modifier.background(Brush.verticalGradient(listOf(Color(game.coverColorHex), Color(0xFF141822))))
-                    } else {
-                        Modifier.background(Color.Transparent)
-                    }
-                ),
-            contentAlignment = Alignment.Center
+        Column(
+            modifier = boxMod,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(detailRatio)
+                    .clip(RoundedCornerShape(12.dp))
+                    .then(
+                        if (detailCover != null) {
+                            Modifier.clickable { showZoomedCover = true }
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .then(
+                        if (detailCover == null) {
+                            Modifier.background(Brush.verticalGradient(listOf(Color(game.coverColorHex), Color(0xFF141822))))
+                        } else {
+                            Modifier.background(Color.Transparent)
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (detailCover != null) {
+                    val imgRatio = (detailCover.width.toFloat() / detailCover.height.toFloat().coerceAtLeast(1f)).coerceIn(0.5f, 1.8f)
+                    Image(
+                        bitmap = detailCover,
+                        contentDescription = game.title,
+                        contentScale = ContentScale.Fit,
+                        filterQuality = FilterQuality.High,
+                        modifier = Modifier
+                            .aspectRatio(imgRatio, matchHeightConstraintsFirst = imgRatio < detailRatio)
+                            .clip(RoundedCornerShape(12.dp))
+                    )
+                } else {
+                    Text(
+                        text = platform?.shortCode ?: "ROM",
+                        color = EasyTextPrimary,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 22.sp
+                    )
+                }
+            }
             if (detailCover != null) {
-                val imgRatio = (detailCover.width.toFloat() / detailCover.height.toFloat().coerceAtLeast(1f)).coerceIn(0.5f, 1.8f)
-                Image(
-                    bitmap = detailCover,
-                    contentDescription = game.title,
-                    contentScale = ContentScale.Fit,
-                    filterQuality = FilterQuality.High,
-                    modifier = Modifier
-                        .aspectRatio(imgRatio, matchHeightConstraintsFirst = imgRatio < detailRatio)
-                        .clip(RoundedCornerShape(12.dp))
-                )
-            } else {
                 Text(
-                    text = platform?.shortCode ?: "ROM",
-                    color = EasyTextPrimary,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 22.sp
+                    text = s.tapToZoomHint,
+                    color = EasyTextSecondary,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -398,6 +444,9 @@ internal fun GameDetailScreen(
                 detailRow(s.genreLabel, cleanGenre ?: "-")
                 detailRow(s.yearLabel, game.releaseYear.ifBlank { "-" })
                 detailRow(s.developerLabel, game.developer.ifBlank { "-" })
+                detailRow(s.publisherLabel, game.publisher.ifBlank { "-" })
+                detailRow(s.playersLabel, game.players.ifBlank { "-" })
+                detailRow(s.ratingLabel, if (game.rating > 0.0) String.format(java.util.Locale.US, "%.1f / 5", game.rating) else "-")
                 val statusText = when (game.status) {
                     com.easylauncher.android.data.GameStatus.NONE -> s.statusNone
                     com.easylauncher.android.data.GameStatus.TO_PLAY -> s.statusToPlay
@@ -709,24 +758,33 @@ internal fun GameDetailScreen(
                 ) {
                     Text(s.descriptionPlot, color = EasyTextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     if (cleanDesc.isNotBlank()) {
+                        var preTranslateDesc by remember(game.id) { mutableStateOf<String?>(null) }
                         val alreadyInTargetLang = remember(cleanDesc, language) {
                             CoverScraper.isTextInLanguage(cleanDesc, language.code)
                         }
-                        val canTranslate = !isTranslating && !alreadyInTargetLang
+                        val hasPrevious = preTranslateDesc != null
+                        val canClick = !isTranslating && (hasPrevious || !alreadyInTargetLang)
                         OutlinedButton(
-                            enabled = canTranslate,
+                            enabled = canClick,
                             onClick = {
-                                isTranslating = true
-                                scope.launch(Dispatchers.IO) {
-                                    val res = CoverScraper.translateWithGoogle(cleanDesc, language.code)
-                                    withContext(Dispatchers.Main) {
-                                        isTranslating = false
-                                        if (res != null) {
-                                            val (translated, detectedLang) = res
-                                            if (detectedLang != language.code && translated.isNotBlank()) {
-                                                onUpdateDescription(translated)
-                                            } else if (translated.isNotBlank() && translated != cleanDesc) {
-                                                onUpdateDescription(translated)
+                                if (hasPrevious) {
+                                    onUpdateDescription(preTranslateDesc!!)
+                                    preTranslateDesc = null
+                                } else {
+                                    val before = cleanDesc
+                                    isTranslating = true
+                                    scope.launch(Dispatchers.IO) {
+                                        val res = CoverScraper.translateWithGoogle(before, language.code)
+                                        withContext(Dispatchers.Main) {
+                                            isTranslating = false
+                                            if (res != null) {
+                                                val (translated, detectedLang) = res
+                                                if ((detectedLang != language.code && translated.isNotBlank()) ||
+                                                    (translated.isNotBlank() && translated != before)
+                                                ) {
+                                                    preTranslateDesc = before
+                                                    onUpdateDescription(translated)
+                                                }
                                             }
                                         }
                                     }
@@ -735,7 +793,7 @@ internal fun GameDetailScreen(
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(
                                 1.dp,
-                                if (canTranslate) EasyAccent.copy(alpha = 0.6f) else EasyTextSecondary.copy(alpha = 0.25f)
+                                if (canClick) EasyAccent.copy(alpha = 0.6f) else EasyTextSecondary.copy(alpha = 0.25f)
                             ),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                             modifier = Modifier.height(30.dp)
@@ -743,13 +801,17 @@ internal fun GameDetailScreen(
                             Icon(
                                 Icons.Default.Language,
                                 contentDescription = null,
-                                tint = if (canTranslate) EasyAccent else EasyTextSecondary.copy(alpha = 0.38f),
+                                tint = if (canClick) EasyAccent else EasyTextSecondary.copy(alpha = 0.38f),
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = if (isTranslating) s.translating else s.translateButton,
-                                color = if (canTranslate) EasyTextPrimary else EasyTextSecondary.copy(alpha = 0.38f),
+                                text = when {
+                                    isTranslating -> s.translating
+                                    hasPrevious -> s.restoreOriginalButton
+                                    else -> s.translateButton
+                                },
+                                color = if (canClick) EasyTextPrimary else EasyTextSecondary.copy(alpha = 0.38f),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
@@ -767,26 +829,258 @@ internal fun GameDetailScreen(
         }
     }
 
+    val existingScreenshots = remember(game.id, game.screenshotPaths) {
+        game.screenshotPaths.filter { java.io.File(it).exists() }
+    }
+    val resolvedVideoSource = remember(game.id, game.videoPath, game.videoUrl, platform?.videoStorageMode) {
+        val localUri = game.videoPath
+            .takeIf { it.isNotBlank() && java.io.File(it).exists() }
+            ?.let { android.net.Uri.fromFile(java.io.File(it)).toString() }
+        val linkUrl = game.videoUrl.takeIf { it.isNotBlank() }
+        if (platform?.videoStorageMode == com.easylauncher.android.data.VideoStorageMode.LINK) {
+            linkUrl ?: localUri
+        } else {
+            localUri ?: linkUrl
+        }
+    }
+    val hasScreenshots = existingScreenshots.isNotEmpty()
+    val hasVideo = !resolvedVideoSource.isNullOrBlank()
+    var ssIndex by remember(game.id) { mutableStateOf(0) }
+    var isVideoMode by remember(game.id) { mutableStateOf(!hasScreenshots && hasVideo) }
+    var isMuted by remember(game.id) { mutableStateOf(true) }
+
+    LaunchedEffect(game.id, hasVideo, hasScreenshots) {
+        if (hasVideo) {
+            if (hasScreenshots) {
+                delay(3000)
+            }
+            isVideoMode = true
+        }
+    }
+
+    val logoBitmap = rememberFileBitmap(game.logoPath)
+    val mediaGalleryCard: @Composable (Modifier) -> Unit = { cardModifier ->
+        if (logoBitmap != null || hasScreenshots || hasVideo) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = EasySurface),
+                shape = RoundedCornerShape(12.dp),
+                modifier = cardModifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (isLandscape) Modifier.fillMaxHeight() else Modifier)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (logoBitmap != null) {
+                        if (game.logoCrop) {
+                            val logoRatio = (logoBitmap.width.toFloat() / logoBitmap.height.coerceAtLeast(1).toFloat()).coerceIn(0.25f, 8f)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(84.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                Image(
+                                    bitmap = logoBitmap,
+                                    contentDescription = game.title,
+                                    contentScale = ContentScale.FillWidth,
+                                    filterQuality = FilterQuality.High,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(logoRatio)
+                                )
+                            }
+                        } else {
+                            Image(
+                                bitmap = logoBitmap,
+                                contentDescription = game.title,
+                                contentScale = ContentScale.Fit,
+                                filterQuality = FilterQuality.High,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 72.dp)
+                                    .align(Alignment.CenterHorizontally)
+                            )
+                        }
+                    }
+                    if (hasScreenshots || hasVideo) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (isLandscape) Modifier.weight(1f) else Modifier)
+                            .heightIn(min = if (isLandscape) 210.dp else 300.dp, max = if (isLandscape) 420.dp else 360.dp)
+                            .clip(RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isVideoMode && resolvedVideoSource != null) {
+                            var playableDetailUri by remember(game.id, resolvedVideoSource) { mutableStateOf<String?>(null) }
+                            LaunchedEffect(game.id, resolvedVideoSource) {
+                                playableDetailUri = resolvePlayableVideoUri(context, resolvedVideoSource)
+                            }
+                            val readyUri = playableDetailUri
+                            if (readyUri == null) {
+                                CircularProgressIndicator(color = EasyAccent, modifier = Modifier.size(28.dp))
+                            } else {
+                                val exoPlayer = remember(game.id, readyUri) {
+                                    buildLauncherExoPlayer(
+                                        context = context,
+                                        sourceUri = readyUri,
+                                        muted = isMuted,
+                                        autoPlay = true
+                                    )
+                                }
+                                LaunchedEffect(exoPlayer, isMuted) {
+                                    exoPlayer.volume = if (isMuted) 0f else 1f
+                                }
+                                DisposableEffect(exoPlayer) {
+                                    onDispose {
+                                        exoPlayer.release()
+                                    }
+                                }
+                                androidx.compose.ui.viewinterop.AndroidView(
+                                    factory = { ctx ->
+                                        (android.view.LayoutInflater.from(ctx).inflate(com.easylauncher.android.R.layout.view_texture_player, null) as androidx.media3.ui.PlayerView).apply {
+                                            useController = false
+                                            setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                                            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                                            player = exoPlayer
+                                        }
+                                    },
+                                    update = { pv ->
+                                        if (pv.player !== exoPlayer) pv.player = exoPlayer
+                                    },
+                                    modifier = Modifier.fillMaxWidth().then(
+                                        if (isLandscape) Modifier.fillMaxHeight() else Modifier.height(300.dp)
+                                    )
+                                )
+                            }
+                        } else if (hasScreenshots) {
+                            val safeIdx = ssIndex.coerceIn(0, existingScreenshots.lastIndex)
+                            val ssBmp = rememberFileBitmap(existingScreenshots[safeIdx])
+                            if (ssBmp != null) {
+                                Image(
+                                    bitmap = ssBmp,
+                                    contentDescription = game.title,
+                                    contentScale = ContentScale.Fit,
+                                    filterQuality = FilterQuality.High,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(if (isLandscape) Modifier.fillMaxHeight() else Modifier)
+                                        .heightIn(min = if (isLandscape) 210.dp else 300.dp, max = if (isLandscape) 420.dp else 360.dp)
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (hasVideo) {
+                            OutlinedButton(
+                                onClick = { isVideoMode = true },
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, if (isVideoMode) EasyAccent else Color.White.copy(alpha = 0.2f)),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                modifier = Modifier.height(28.dp)
+                            ) {
+                                Text(
+                                    "▶ ${s.videoTabLabel}",
+                                    color = if (isVideoMode) EasyAccent else EasyTextPrimary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { isMuted = !isMuted },
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.height(28.dp)
+                            ) {
+                                Text(
+                                    if (isMuted) "🔇" else "🔊",
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                        if (hasScreenshots) {
+                            if (existingScreenshots.size > 1) {
+                                OutlinedButton(
+                                    onClick = {
+                                        isVideoMode = false
+                                        ssIndex = if (ssIndex <= 0) existingScreenshots.lastIndex else ssIndex - 1
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(28.dp)
+                                ) { Text("◀", color = EasyTextPrimary, fontSize = 11.sp) }
+                            }
+                            OutlinedButton(
+                                onClick = { isVideoMode = false },
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, if (!isVideoMode) EasyAccent else Color.White.copy(alpha = 0.2f)),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                modifier = Modifier.height(28.dp)
+                            ) {
+                                Text(
+                                    "${s.photoTabLabel} ${(ssIndex.coerceIn(0, existingScreenshots.lastIndex)) + 1}/${existingScreenshots.size}",
+                                    color = if (!isVideoMode) EasyAccent else EasyTextPrimary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            if (existingScreenshots.size > 1) {
+                                OutlinedButton(
+                                    onClick = {
+                                        isVideoMode = false
+                                        ssIndex = (ssIndex + 1) % existingScreenshots.size
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(28.dp)
+                                ) { Text("▶", color = EasyTextPrimary, fontSize = 11.sp) }
+                            }
+                        }
+                    }
+                    }
+                }
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .then(
+                if (isLandscape) {
+                    Modifier
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 12.dp)
+                } else {
+                    Modifier
+                }
+            )
             .verticalScroll(rememberScrollState())
             .padding(
-                start = if (isLandscape) 12.dp else 16.dp,
-                end = if (isLandscape) 12.dp else 16.dp,
+                start = if (isLandscape) 4.dp else 16.dp,
+                end = if (isLandscape) 4.dp else 16.dp,
                 top = if (isLandscape) 12.dp else 16.dp,
-                bottom = if (isLandscape) 12.dp else 36.dp
+                bottom = if (isLandscape) 16.dp else 36.dp
             ),
         verticalArrangement = Arrangement.spacedBy(if (isLandscape) 10.dp else 14.dp)
     ) {
         if (isLandscape) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top
             ) {
                 Column(
-                    modifier = Modifier.width(152.dp),
+                    modifier = Modifier.width(148.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     coverBox(Modifier.fillMaxWidth())
@@ -801,41 +1095,51 @@ internal fun GameDetailScreen(
                         Spacer(Modifier.width(4.dp))
                         Text(s.launchGame, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
                     }
+                    OutlinedButton(
+                        onClick = onToggleFavorite,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, if (game.isFavorite) EasyAccent else Color.White.copy(alpha = 0.2f)),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().height(34.dp)
+                    ) {
+                        Icon(
+                            if (game.isFavorite) Icons.Default.Star else Icons.Outlined.StarOutline,
+                            contentDescription = s.favorite,
+                            tint = if (game.isFavorite) EasyAccent else EasyTextPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            if (game.isFavorite) s.favorite else s.add,
+                            color = EasyTextPrimary,
+                            fontSize = 12.sp,
+                            maxLines = 1
+                        )
+                    }
                 }
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    titleHeader(Modifier.fillMaxWidth())
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(androidx.compose.foundation.layout.IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top
                     ) {
-                        titleHeader(Modifier.weight(1f))
-                        OutlinedButton(
-                            onClick = onToggleFavorite,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, if (game.isFavorite) EasyAccent else Color.White.copy(alpha = 0.2f)),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(34.dp)
+                        if (logoBitmap != null || hasScreenshots || hasVideo) {
+                            mediaGalleryCard(Modifier.weight(1.15f).fillMaxHeight())
+                        }
+                        Column(
+                            modifier = Modifier.weight(0.85f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                if (game.isFavorite) Icons.Default.Star else Icons.Outlined.StarOutline,
-                                contentDescription = s.favorite,
-                                tint = if (game.isFavorite) EasyAccent else EasyTextPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                if (game.isFavorite) s.favorite else s.add,
-                                color = EasyTextPrimary,
-                                fontSize = 12.sp,
-                                maxLines = 1
-                            )
+                            detailsCard()
+                            discSelector()
                         }
                     }
-                    detailsCard()
-                    discSelector()
                 }
             }
             descriptionCard()
@@ -850,8 +1154,86 @@ internal fun GameDetailScreen(
             }
             discSelector()
             actionButtons()
-            detailsCard()
+            mediaGalleryCard(Modifier)
             descriptionCard()
+            detailsCard()
+        }
+    }
+
+    if (showZoomedCover && detailCover != null) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { showZoomedCover = false },
+            properties = androidx.compose.ui.window.DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            HideDialogStatusBar()
+            var scale by remember { mutableStateOf(1f) }
+            var offsetX by remember { mutableStateOf(0f) }
+            var offsetY by remember { mutableStateOf(0f) }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.94f))
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            val newScale = (scale * zoom).coerceIn(1f, 4f)
+                            scale = newScale
+                            if (newScale > 1f) {
+                                offsetX += pan.x
+                                offsetY += pan.y
+                            } else {
+                                offsetX = 0f
+                                offsetY = 0f
+                            }
+                        }
+                    }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        if (scale <= 1.05f) showZoomedCover = false
+                        else {
+                            scale = 1f
+                            offsetX = 0f
+                            offsetY = 0f
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    bitmap = detailCover,
+                    contentDescription = game.title,
+                    contentScale = ContentScale.Fit,
+                    filterQuality = FilterQuality.High,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                        .padding(16.dp)
+                        .graphicsLayer(
+                            scaleX = scale,
+                            scaleY = scale,
+                            translationX = offsetX,
+                            translationY = offsetY
+                        )
+                )
+                IconButton(
+                    onClick = { showZoomedCover = false },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                        .padding(12.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.65f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = s.close,
+                        tint = Color.White
+                    )
+                }
+            }
         }
     }
 }
