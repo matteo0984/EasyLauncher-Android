@@ -1694,9 +1694,10 @@ internal fun EditGameMetadataDialog(
     var developer by remember(game.id) { mutableStateOf(game.developer) }
     var publisher by remember(game.id) { mutableStateOf(game.publisher) }
     var players by remember(game.id) { mutableStateOf(game.players) }
-    var ratingText by remember(game.id) {
-        mutableStateOf(if (game.rating > 0.0) String.format(java.util.Locale.US, "%.1f", game.rating) else "")
+    val initialRatingText = remember(game.id) {
+        if (game.rating > 0.0) String.format(java.util.Locale.US, "%.1f", game.rating) else ""
     }
+    var ratingText by remember(game.id) { mutableStateOf(initialRatingText) }
     var description by remember(game.id) { mutableStateOf(game.description) }
     var coverPath by remember(game.id) { mutableStateOf(game.coverPath) }
     var logoPath by remember(game.id) { mutableStateOf(game.logoPath) }
@@ -1704,6 +1705,20 @@ internal fun EditGameMetadataDialog(
     var screenshotPaths by remember(game.id) { mutableStateOf(game.screenshotPaths) }
     var videoUrl by remember(game.id) { mutableStateOf(game.videoUrl) }
     var videoPath by remember(game.id) { mutableStateOf(game.videoPath) }
+    val hasChanges = title != game.title ||
+        releaseYear != game.releaseYear ||
+        genre != game.genre ||
+        developer != game.developer ||
+        publisher != game.publisher ||
+        players != game.players ||
+        ratingText != initialRatingText ||
+        description != game.description ||
+        coverPath != game.coverPath ||
+        logoPath != game.logoPath ||
+        logoCrop != game.logoCrop ||
+        screenshotPaths != game.screenshotPaths ||
+        videoUrl != game.videoUrl ||
+        videoPath != game.videoPath
     var googleTarget by remember { mutableStateOf<EditMediaGoogleTarget?>(null) }
     var activeMediaSubPage by remember { mutableStateOf<EditMediaSubPage?>(null) }
     var pendingDelete by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
@@ -1863,9 +1878,15 @@ internal fun EditGameMetadataDialog(
                                     videoPath
                                 )
                             },
-                            enabled = title.isNotBlank()
+                            enabled = title.isNotBlank() && hasChanges,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = EasyAccent,
+                                contentColor = EasyBg,
+                                disabledContainerColor = EasyTextSecondary.copy(alpha = 0.18f),
+                                disabledContentColor = EasyTextSecondary.copy(alpha = 0.45f)
+                            )
                         ) {
-                            Text(s.save)
+                            Text(s.save, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -2527,6 +2548,7 @@ internal fun EditGameMetadataDialog(
                             var previewUseLink by remember(hasLocalVideo, hasLinkVideo) {
                                 mutableStateOf(!hasLocalVideo && hasLinkVideo)
                             }
+                            var isPreviewMuted by remember { mutableStateOf(false) }
                             val rawPreviewSource = remember(localVideoFile, videoUrl, previewUseLink) {
                                 when {
                                     previewUseLink && videoUrl.isNotBlank() -> videoUrl.trim()
@@ -2601,7 +2623,8 @@ internal fun EditGameMetadataDialog(
                                         )
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             listOf(
                                                 Triple(s.scrapeOptVideoDownload, !linkActive && hasLocalVideo, false),
@@ -2632,6 +2655,18 @@ internal fun EditGameMetadataDialog(
                                                     modifier = Modifier.weight(1f)
                                                 )
                                             }
+                                            OutlinedButton(
+                                                onClick = { isPreviewMuted = !isPreviewMuted },
+                                                shape = RoundedCornerShape(8.dp),
+                                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                                modifier = Modifier.height(32.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (isPreviewMuted) "🔇" else "🔊",
+                                                    fontSize = 13.sp
+                                                )
+                                            }
                                         }
                                         var resolvedPreviewUri by remember(rawPreviewSource) { mutableStateOf<String?>(null) }
                                         var isResolvingVideo by remember(rawPreviewSource) { mutableStateOf(true) }
@@ -2658,9 +2693,12 @@ internal fun EditGameMetadataDialog(
                                                     buildLauncherExoPlayer(
                                                         context = context,
                                                         sourceUri = playableUri,
-                                                        muted = false,
+                                                        muted = isPreviewMuted,
                                                         autoPlay = false
                                                     )
+                                                }
+                                                LaunchedEffect(exoPlayer, isPreviewMuted) {
+                                                    exoPlayer.volume = if (isPreviewMuted) 0f else 1f
                                                 }
                                                 DisposableEffect(exoPlayer) {
                                                     val listener = object : androidx.media3.common.Player.Listener {

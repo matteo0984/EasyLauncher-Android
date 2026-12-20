@@ -1089,6 +1089,7 @@ internal fun AppearanceDialog(
     var themeMode by remember { mutableStateOf(currentTheme) }
     var bgMode by remember { mutableStateOf(currentBgMode) }
     var bgPath by remember { mutableStateOf(currentBgPath) }
+    val hasChanges = themeMode != currentTheme || bgMode != currentBgMode || bgPath != currentBgPath
     val s = LocalAppStrings.current
     val cfg = LocalConfiguration.current
     val isLandscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -1239,8 +1240,17 @@ internal fun AppearanceDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onSave(themeMode, bgMode, bgPath) }) {
-                Text(s.save)
+            Button(
+                onClick = { onSave(themeMode, bgMode, bgPath) },
+                enabled = hasChanges,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = EasyAccent,
+                    contentColor = EasyBg,
+                    disabledContainerColor = EasyTextSecondary.copy(alpha = 0.18f),
+                    disabledContentColor = EasyTextSecondary.copy(alpha = 0.45f)
+                )
+            ) {
+                Text(s.save, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -2428,6 +2438,8 @@ internal fun RetroAchievementsSettingsDialog(
     val context = LocalContext.current
     var username by remember { mutableStateOf(initial.raUsername) }
     var apiKey by remember { mutableStateOf(initial.raApiKey) }
+    val hasChanges = username.trim() != initial.raUsername.trim() ||
+        apiKey.trim() != initial.raApiKey.trim()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2483,7 +2495,13 @@ internal fun RetroAchievementsSettingsDialog(
         confirmButton = {
             Button(
                 onClick = { onSave(username.trim(), apiKey.trim()) },
-                colors = ButtonDefaults.buttonColors(containerColor = EasyAccent, contentColor = EasyBg)
+                enabled = hasChanges,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = EasyAccent,
+                    contentColor = EasyBg,
+                    disabledContainerColor = EasyTextSecondary.copy(alpha = 0.18f),
+                    disabledContentColor = EasyTextSecondary.copy(alpha = 0.45f)
+                )
             ) {
                 Text(s.save, fontWeight = FontWeight.Bold)
             }
