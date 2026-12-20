@@ -1734,7 +1734,9 @@ internal fun EditGameMetadataDialog(
     ) { uri ->
         if (uri != null) {
             copyUriToCoversSubdir(context, uri, "screenshots", "ss_manual_${game.id}_${System.currentTimeMillis()}.png")?.let {
-                screenshotPaths = screenshotPaths + it
+                if (screenshotPaths.size < 3) {
+                    screenshotPaths = (screenshotPaths + it).take(3)
+                }
             }
         }
     }
@@ -2422,25 +2424,38 @@ internal fun EditGameMetadataDialog(
                         }
 
                         EditMediaSubPage.SCREENSHOTS -> {
-                            Row(
+                            val canAddMore = screenshotPaths.size < 3
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                OutlinedButton(
-                                    onClick = { screenshotPicker.launch(arrayOf("image/*")) },
-                                    modifier = Modifier.weight(1f)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text("+ ${s.chooseFromFile}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    OutlinedButton(
+                                        onClick = { screenshotPicker.launch(arrayOf("image/*")) },
+                                        enabled = canAddMore,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("+ ${s.chooseFromFile}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { googleTarget = EditMediaGoogleTarget.SCREENSHOT },
+                                        enabled = canAddMore,
+                                        modifier = Modifier.weight(1f),
+                                        border = BorderStroke(1.dp, EasyAccent.copy(alpha = if (canAddMore) 0.7f else 0.25f))
+                                    ) {
+                                        Icon(Icons.Default.Search, contentDescription = null, tint = EasyAccent, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(s.googleSearchBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
                                 }
-                                OutlinedButton(
-                                    onClick = { googleTarget = EditMediaGoogleTarget.SCREENSHOT },
-                                    modifier = Modifier.weight(1f),
-                                    border = BorderStroke(1.dp, EasyAccent.copy(alpha = 0.7f))
-                                ) {
-                                    Icon(Icons.Default.Search, contentDescription = null, tint = EasyAccent, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(s.googleSearchBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
+                                Text(
+                                    text = "${s.maxScreenshotsHint} (${screenshotPaths.size}/3)",
+                                    color = if (canAddMore) EasyTextSecondary else EasyAccent,
+                                    fontSize = 11.sp
+                                )
                             }
                             if (screenshotPaths.isEmpty()) {
                                 Box(
@@ -2782,7 +2797,9 @@ internal fun EditGameMetadataDialog(
                         coverStatusMsg = "Copertina impostata da Google!"
                     }
                     EditMediaGoogleTarget.LOGO -> logoPath = newPath
-                    EditMediaGoogleTarget.SCREENSHOT -> screenshotPaths = screenshotPaths + newPath
+                    EditMediaGoogleTarget.SCREENSHOT -> if (screenshotPaths.size < 3) {
+                        screenshotPaths = (screenshotPaths + newPath).take(3)
+                    }
                 }
                 googleTarget = null
             },

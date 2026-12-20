@@ -301,6 +301,7 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var showSettingsDialog by remember { mutableStateOf(false) }
+    var showScanPlatformsDialog by remember { mutableStateOf(false) }
     var showControllerSettingsDialog by remember { mutableStateOf(false) }
     var showRaSettingsDialog by remember { mutableStateOf(false) }
     var showHiddenGamesDialog by remember { mutableStateOf(false) }
@@ -1096,15 +1097,10 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                 }
             },
             onRefreshPlatformFolders = {
-                isSyncingPlatforms = true
+                showScanPlatformsDialog = true
                 scope.launch {
                     delay(90)
                     showSettingsDialog = false
-                    val results = withContext(Dispatchers.IO) {
-                        repo.syncAllPlatformRoms(context)
-                    }
-                    isSyncingPlatforms = false
-                    syncResultsDialog = results
                 }
             },
             onOpenScrapeCovers = {
@@ -1310,6 +1306,24 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                 }
             },
             onDismiss = { showPlatformSortDialog = false }
+        )
+    }
+
+    if (showScanPlatformsDialog) {
+        ScanPlatformsDialog(
+            platforms = lib.platforms,
+            onStartScan = { selectedIds ->
+                showScanPlatformsDialog = false
+                isSyncingPlatforms = true
+                scope.launch {
+                    val results = withContext(Dispatchers.IO) {
+                        repo.syncAllPlatformRoms(context, selectedIds)
+                    }
+                    isSyncingPlatforms = false
+                    syncResultsDialog = results
+                }
+            },
+            onDismiss = { showScanPlatformsDialog = false }
         )
     }
 

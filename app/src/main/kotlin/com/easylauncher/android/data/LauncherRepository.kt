@@ -919,8 +919,10 @@ class LauncherRepository(private val context: Context? = null) {
         }
     }
 
-    fun syncAllPlatformRoms(ctx: Context): List<PlatformSyncResult> {
-        val platformsWithFolders = _state.value.platforms.filter { it.parentId == null && it.romTreeUri.isNotBlank() }
+    fun syncAllPlatformRoms(ctx: Context, platformIds: Set<Long>? = null): List<PlatformSyncResult> {
+        val platformsWithFolders = _state.value.platforms.filter {
+            it.parentId == null && it.romTreeUri.isNotBlank() && (platformIds == null || it.id in platformIds)
+        }
         if (platformsWithFolders.isEmpty()) return emptyList()
 
         val discoveredByPlatform = mutableMapOf<Long, List<DiscoveredRom>>()
