@@ -914,39 +914,15 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
     }
 
     if (showCreateFavFolderDialog) {
-        var folderName by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showCreateFavFolderDialog = false },
-            containerColor = EasySurface,
-            title = { Text(s.newFavFolder, color = EasyTextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                OutlinedTextField(
-                    value = folderName,
-                    onValueChange = { folderName = it },
-                    label = { Text(s.folderNameLabel) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val createdId = repo.createFavoriteFolder(folderName)
-                        showCreateFavFolderDialog = false
-                        if (createdId != null) {
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Cartella \"${folderName.trim()}\" creata")
-                            }
-                        }
-                    },
-                    enabled = folderName.isNotBlank()
-                ) {
-                    Text(s.create)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCreateFavFolderDialog = false }) {
-                    Text(s.cancel, color = EasyTextSecondary)
+        CreateFavoriteFolderDialog(
+            onDismiss = { showCreateFavFolderDialog = false },
+            onCreate = { folderName ->
+                val createdId = repo.createFavoriteFolder(folderName)
+                showCreateFavFolderDialog = false
+                if (createdId != null) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Cartella \"${folderName.trim()}\" creata")
+                    }
                 }
             }
         )
@@ -1126,10 +1102,6 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
             },
             onOpenLanguage = {
                 showLanguageDialog = true
-                scope.launch {
-                    delay(90)
-                    showSettingsDialog = false
-                }
             },
             onToggleHomeLauncher = {
                 val next = !homeLauncherEnabled

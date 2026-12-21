@@ -673,6 +673,32 @@ internal fun ControllerSettingsDialog(
     val isLandscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
     var current by remember(initial) { mutableStateOf(initial) }
     var listeningAction by remember { mutableStateOf<ControllerAction?>(null) }
+    val hasChanges = current != initial
+    var showUnsavedCtrlConfirm by remember { mutableStateOf(false) }
+    val requestCtrlClose = {
+        if (listeningAction != null) {
+            listeningAction = null
+        } else if (hasChanges) {
+            showUnsavedCtrlConfirm = true
+        } else {
+            onDismiss()
+        }
+    }
+    if (showUnsavedCtrlConfirm) {
+        UnsavedChangesConfirmDialog(
+            canSave = hasChanges,
+            onSave = {
+                showUnsavedCtrlConfirm = false
+                onSave(current)
+                onDismiss()
+            },
+            onDiscard = {
+                showUnsavedCtrlConfirm = false
+                onDismiss()
+            },
+            onCancel = { showUnsavedCtrlConfirm = false }
+        )
+    }
 
     fun actionLabel(action: ControllerAction): String = when (action) {
         ControllerAction.CONFIRM -> s.ctrlActionConfirm
@@ -696,9 +722,7 @@ internal fun ControllerSettingsDialog(
     }
 
     Dialog(
-        onDismissRequest = {
-            if (listeningAction != null) listeningAction = null else onDismiss()
-        },
+        onDismissRequest = requestCtrlClose,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
@@ -707,7 +731,7 @@ internal fun ControllerSettingsDialog(
             modifier = Modifier
                 .fillMaxWidth(if (isLandscape) 0.92f else 0.95f)
                 .widthIn(max = 720.dp)
-                .heightIn(max = (cfg.screenHeightDp * 0.90f).dp)
+                .heightIn(max = (cfg.screenHeightDp * 0.94f).dp)
                 .onPreviewKeyEvent { ev ->
                     val target = listeningAction
                     if (target != null) {
@@ -722,22 +746,20 @@ internal fun ControllerSettingsDialog(
                         }
                         val nextMap = current.keyBindings.toMutableMap()
                         nextMap[target.name] = code
-                        val updated = current.copy(keyBindings = nextMap)
-                        current = updated
-                        onSave(updated)
+                        current = current.copy(keyBindings = nextMap)
                         listeningAction = null
                         return@onPreviewKeyEvent true
                     }
                     if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_BUTTON_B) {
-                        onDismiss()
+                        requestCtrlClose()
                         return@onPreviewKeyEvent true
                     }
                     false
                 }
         ) {
             Column(
-                modifier = Modifier.padding(if (isLandscape) 14.dp else 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.padding(if (isLandscape) 12.dp else 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -771,9 +793,7 @@ internal fun ControllerSettingsDialog(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable {
-                                        val updated = current.copy(layout = ControllerButtonLayout.XBOX)
-                                        current = updated
-                                        onSave(updated)
+                                        current = current.copy(layout = ControllerButtonLayout.XBOX)
                                     }
                                     .padding(end = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -781,9 +801,7 @@ internal fun ControllerSettingsDialog(
                                 androidx.compose.material3.RadioButton(
                                     selected = current.layout == ControllerButtonLayout.XBOX,
                                     onClick = {
-                                        val updated = current.copy(layout = ControllerButtonLayout.XBOX)
-                                        current = updated
-                                        onSave(updated)
+                                        current = current.copy(layout = ControllerButtonLayout.XBOX)
                                     },
                                     modifier = Modifier.size(28.dp)
                                 )
@@ -800,9 +818,7 @@ internal fun ControllerSettingsDialog(
                                     .clip(RoundedCornerShape(8.dp))
                                     .alpha(if (current.layout == ControllerButtonLayout.XBOX) 1f else 0.45f)
                                     .clickable(enabled = current.layout == ControllerButtonLayout.XBOX) {
-                                        val updated = current.copy(swapAB = !current.swapAB)
-                                        current = updated
-                                        onSave(updated)
+                                        current = current.copy(swapAB = !current.swapAB)
                                     }
                                     .padding(horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -811,9 +827,7 @@ internal fun ControllerSettingsDialog(
                                     checked = current.swapAB,
                                     enabled = current.layout == ControllerButtonLayout.XBOX,
                                     onCheckedChange = { chk ->
-                                        val updated = current.copy(swapAB = chk)
-                                        current = updated
-                                        onSave(updated)
+                                        current = current.copy(swapAB = chk)
                                     },
                                     modifier = Modifier.size(28.dp)
                                 )
@@ -827,18 +841,14 @@ internal fun ControllerSettingsDialog(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
-                                    val updated = current.copy(layout = ControllerButtonLayout.PLAYSTATION)
-                                    current = updated
-                                    onSave(updated)
+                                    current = current.copy(layout = ControllerButtonLayout.PLAYSTATION)
                                 },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             androidx.compose.material3.RadioButton(
                                 selected = current.layout == ControllerButtonLayout.PLAYSTATION,
                                 onClick = {
-                                    val updated = current.copy(layout = ControllerButtonLayout.PLAYSTATION)
-                                    current = updated
-                                    onSave(updated)
+                                    current = current.copy(layout = ControllerButtonLayout.PLAYSTATION)
                                 },
                                 modifier = Modifier.size(28.dp)
                             )
@@ -871,18 +881,14 @@ internal fun ControllerSettingsDialog(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
-                                    val updated = current.copy(layout = ControllerButtonLayout.NONE)
-                                    current = updated
-                                    onSave(updated)
+                                    current = current.copy(layout = ControllerButtonLayout.NONE)
                                 },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             androidx.compose.material3.RadioButton(
                                 selected = current.layout == ControllerButtonLayout.NONE,
                                 onClick = {
-                                    val updated = current.copy(layout = ControllerButtonLayout.NONE)
-                                    current = updated
-                                    onSave(updated)
+                                    current = current.copy(layout = ControllerButtonLayout.NONE)
                                 },
                                 modifier = Modifier.size(28.dp)
                             )
@@ -902,55 +908,76 @@ internal fun ControllerSettingsDialog(
                     shape = RoundedCornerShape(10.dp),
                     color = EasyBg.copy(alpha = 0.65f),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
-                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = if (isLandscape) 150.dp else 210.dp),
-                        contentPadding = PaddingValues(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        items(ControllerAction.entries.toList(), key = { it.name }) { action ->
-                            val isListening = listeningAction == action
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isListening) EasyAccent.copy(alpha = 0.22f) else EasySurfaceVariant.copy(alpha = 0.7f))
-                                    .then(
-                                        if (isListening) Modifier.border(1.5.dp, EasyAccent, RoundedCornerShape(8.dp))
-                                        else Modifier
-                                    )
-                                    .clickable {
-                                        listeningAction = if (isListening) null else action
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = if (isListening) s.controllerPressPrompt else actionLabel(action),
-                                    color = if (isListening) EasyAccent else EasyTextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (isListening) FontWeight.Bold else FontWeight.Medium,
-                                    modifier = Modifier.weight(1f)
+                    @Composable
+                    fun mappingRow(action: ControllerAction, modifier: Modifier = Modifier) {
+                        val isListening = listeningAction == action
+                        Row(
+                            modifier = modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isListening) EasyAccent.copy(alpha = 0.22f) else EasySurfaceVariant.copy(alpha = 0.7f))
+                                .then(
+                                    if (isListening) Modifier.border(1.5.dp, EasyAccent, RoundedCornerShape(8.dp))
+                                    else Modifier
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(if (easyDarkTheme) Color(0xFF0B101B) else Color(0xFFE2E8F0))
-                                        .border(1.dp, (if (easyDarkTheme) EasyAccent else Color(0xFFC25E00)).copy(alpha = 0.7f), RoundedCornerShape(6.dp))
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    KeySymbolGlyph(
-                                        label = current.badgeFor(action),
-                                        color = if (easyDarkTheme) EasyAccent else Color(0xFFC25E00),
-                                        glyphSize = 11.dp,
-                                        fontSize = 11.5.sp,
-                                        lineHeight = 12.sp
-                                    )
+                                .clickable {
+                                    listeningAction = if (isListening) null else action
                                 }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (isListening) s.controllerPressPrompt else actionLabel(action),
+                                color = if (isListening) EasyAccent else EasyTextPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (isListening) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (easyDarkTheme) Color(0xFF0B101B) else Color(0xFFE2E8F0))
+                                    .border(1.dp, (if (easyDarkTheme) EasyAccent else Color(0xFFC25E00)).copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                KeySymbolGlyph(
+                                    label = current.badgeFor(action),
+                                    color = if (easyDarkTheme) EasyAccent else Color(0xFFC25E00),
+                                    glyphSize = 11.dp,
+                                    fontSize = 11.sp,
+                                    lineHeight = 12.sp
+                                )
                             }
+                        }
+                    }
+
+                    val allActions = ControllerAction.entries.toList()
+                    if (isLandscape) {
+                        val half = (allActions.size + 1) / 2
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                allActions.take(half).forEach { mappingRow(it) }
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                allActions.drop(half).forEach { mappingRow(it) }
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            allActions.forEach { mappingRow(it) }
                         }
                     }
                 }
@@ -958,24 +985,30 @@ internal fun ControllerSettingsDialog(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     TextButton(
                         onClick = {
                             listeningAction = null
-                            val reset = ControllerSettings(layout = current.layout, swapAB = false, keyBindings = emptyMap())
-                            current = reset
-                            onSave(reset)
+                            current = ControllerSettings(layout = current.layout, swapAB = false, keyBindings = emptyMap())
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(s.controllerResetDefaults, color = EasyTextSecondary, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    EasySaveButton(
+                        label = s.save,
+                        enabled = hasChanges,
+                        onClick = {
+                            onSave(current)
+                            onDismiss()
                         }
-                    ) {
-                        Text(s.controllerResetDefaults, color = EasyTextSecondary, fontSize = 12.5.sp)
-                    }
-                    Button(
-                        onClick = onDismiss,
-                        colors = ButtonDefaults.buttonColors(containerColor = EasyAccent, contentColor = Color(0xFF0A0D14))
-                    ) {
-                        Text(s.close, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
+                    )
+                    EasyCloseButton(
+                        label = s.close,
+                        onClick = requestCtrlClose
+                    )
                 }
             }
         }
@@ -1201,8 +1234,27 @@ internal fun AppearanceDialog(
         }
     }
 
+    var showUnsavedAppearanceConfirm by remember { mutableStateOf(false) }
+    val requestAppearanceClose = {
+        if (hasChanges) showUnsavedAppearanceConfirm = true else onDismiss()
+    }
+    if (showUnsavedAppearanceConfirm) {
+        UnsavedChangesConfirmDialog(
+            canSave = hasChanges,
+            onSave = {
+                showUnsavedAppearanceConfirm = false
+                onSave(themeMode, bgMode, bgPath)
+            },
+            onDiscard = {
+                showUnsavedAppearanceConfirm = false
+                onDismiss()
+            },
+            onCancel = { showUnsavedAppearanceConfirm = false }
+        )
+    }
+
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestAppearanceClose,
         properties = DialogProperties(usePlatformDefaultWidth = !isLandscape),
         modifier = if (isLandscape) Modifier.fillMaxWidth(0.92f).widthIn(max = 700.dp) else Modifier,
         containerColor = EasySurface,
@@ -1240,22 +1292,19 @@ internal fun AppearanceDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = { onSave(themeMode, bgMode, bgPath) },
-                enabled = hasChanges,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = EasyAccent,
-                    contentColor = EasyBg,
-                    disabledContainerColor = EasyTextSecondary.copy(alpha = 0.18f),
-                    disabledContentColor = EasyTextSecondary.copy(alpha = 0.45f)
-                )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(s.save, fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(s.cancel, color = EasyTextSecondary)
+                EasySaveButton(
+                    label = s.save,
+                    enabled = hasChanges,
+                    onClick = { onSave(themeMode, bgMode, bgPath) }
+                )
+                EasyCloseButton(
+                    label = s.close,
+                    onClick = requestAppearanceClose
+                )
             }
         }
     )
@@ -1269,8 +1318,29 @@ internal fun PlatformSortDialog(
     onDismiss: () -> Unit
 ) {
     val s = LocalAppStrings.current
+    var selectedMode by remember { mutableStateOf(currentMode) }
+    val hasChanges = selectedMode != currentMode
+    var showUnsavedSortConfirm by remember { mutableStateOf(false) }
+    val requestSortClose = {
+        if (hasChanges) showUnsavedSortConfirm = true else onDismiss()
+    }
+    if (showUnsavedSortConfirm) {
+        UnsavedChangesConfirmDialog(
+            canSave = hasChanges,
+            onSave = {
+                showUnsavedSortConfirm = false
+                onSelect(selectedMode)
+            },
+            onDiscard = {
+                showUnsavedSortConfirm = false
+                onDismiss()
+            },
+            onCancel = { showUnsavedSortConfirm = false }
+        )
+    }
+
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestSortClose,
         containerColor = EasySurface,
         title = {
             Row(
@@ -1296,7 +1366,7 @@ internal fun PlatformSortDialog(
                     )
                 )
                 options.forEach { (mode, title, desc) ->
-                    val selected = currentMode == mode
+                    val selected = selectedMode == mode
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1307,22 +1377,33 @@ internal fun PlatformSortDialog(
                                 color = if (selected) EasyAccent else Color.White.copy(alpha = 0.08f),
                                 shape = RoundedCornerShape(12.dp)
                             )
-                            .clickable { onSelect(mode) }
+                            .clickable { selectedMode = mode }
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(title, color = EasyTextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text(desc, color = EasyTextSecondary, fontSize = 12.sp)
+                            Text(desc, color = EasyTextSecondary, fontSize = 12.sp)
+                        }
                     }
                 }
             }
-        }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Chiudi", color = EasyTextSecondary)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                EasySaveButton(
+                    label = s.save,
+                    enabled = hasChanges,
+                    onClick = { onSelect(selectedMode) }
+                )
+                EasyCloseButton(
+                    label = s.close,
+                    onClick = requestSortClose
+                )
             }
         }
     )
@@ -2315,37 +2396,63 @@ internal fun ApiKeysDialog(
         }
     }
 
+    val hasApiChanges = theGamesDbKey != initial.theGamesDbKey ||
+        ssUser != initial.screenScraperUser ||
+        ssPass != initial.screenScraperPassword ||
+        igdbId != initial.igdbClientId ||
+        igdbSecret != initial.igdbClientSecret ||
+        steamGridKey != initial.steamGridKey
+    var showUnsavedApiConfirm by remember { mutableStateOf(false) }
+    val doSaveApi = {
+        onSave(
+            ScrapingApiKeys(
+                theGamesDbKey = theGamesDbKey,
+                screenScraperUser = ssUser,
+                screenScraperPassword = ssPass,
+                igdbClientId = igdbId,
+                igdbClientSecret = igdbSecret,
+                steamGridKey = steamGridKey,
+                raUsername = initial.raUsername,
+                raApiKey = initial.raApiKey
+            )
+        )
+    }
+    val requestApiClose = {
+        if (hasApiChanges) showUnsavedApiConfirm = true else onDismiss()
+    }
+    if (showUnsavedApiConfirm) {
+        UnsavedChangesConfirmDialog(
+            canSave = hasApiChanges,
+            onSave = {
+                showUnsavedApiConfirm = false
+                doSaveApi()
+            },
+            onDiscard = {
+                showUnsavedApiConfirm = false
+                onDismiss()
+            },
+            onCancel = { showUnsavedApiConfirm = false }
+        )
+    }
     val apiActionButtons: @Composable () -> Unit = {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onDismiss) {
-                Text(s.cancel, color = EasyTextSecondary)
-            }
-            Button(
-                onClick = {
-                    onSave(
-                        ScrapingApiKeys(
-                            theGamesDbKey = theGamesDbKey,
-                            screenScraperUser = ssUser,
-                            screenScraperPassword = ssPass,
-                            igdbClientId = igdbId,
-                            igdbClientSecret = igdbSecret,
-                            steamGridKey = steamGridKey,
-                            raUsername = initial.raUsername,
-                            raApiKey = initial.raApiKey
-                        )
-                    )
-                }
-            ) {
-                Text(s.save, fontWeight = FontWeight.Bold)
-            }
+            EasySaveButton(
+                label = s.save,
+                enabled = hasApiChanges,
+                onClick = doSaveApi
+            )
+            EasyCloseButton(
+                label = s.close,
+                onClick = requestApiClose
+            )
         }
     }
 
     androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestApiClose,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false
@@ -2440,9 +2547,27 @@ internal fun RetroAchievementsSettingsDialog(
     var apiKey by remember { mutableStateOf(initial.raApiKey) }
     val hasChanges = username.trim() != initial.raUsername.trim() ||
         apiKey.trim() != initial.raApiKey.trim()
+    var showUnsavedRaConfirm by remember { mutableStateOf(false) }
+    val requestRaClose = {
+        if (hasChanges) showUnsavedRaConfirm = true else onDismiss()
+    }
+    if (showUnsavedRaConfirm) {
+        UnsavedChangesConfirmDialog(
+            canSave = hasChanges,
+            onSave = {
+                showUnsavedRaConfirm = false
+                onSave(username.trim(), apiKey.trim())
+            },
+            onDiscard = {
+                showUnsavedRaConfirm = false
+                onDismiss()
+            },
+            onCancel = { showUnsavedRaConfirm = false }
+        )
+    }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestRaClose,
         containerColor = EasySurface,
         title = {
             Row(
@@ -2493,22 +2618,19 @@ internal fun RetroAchievementsSettingsDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = { onSave(username.trim(), apiKey.trim()) },
-                enabled = hasChanges,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = EasyAccent,
-                    contentColor = EasyBg,
-                    disabledContainerColor = EasyTextSecondary.copy(alpha = 0.18f),
-                    disabledContentColor = EasyTextSecondary.copy(alpha = 0.45f)
-                )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(s.save, fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(s.cancel, color = EasyTextSecondary)
+                EasySaveButton(
+                    label = s.save,
+                    enabled = hasChanges,
+                    onClick = { onSave(username.trim(), apiKey.trim()) }
+                )
+                EasyCloseButton(
+                    label = s.close,
+                    onClick = requestRaClose
+                )
             }
         }
     )

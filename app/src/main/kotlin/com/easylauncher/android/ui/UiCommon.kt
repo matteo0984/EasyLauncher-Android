@@ -1443,3 +1443,148 @@ internal fun queryInstalledLauncherApps(context: android.content.Context): List<
             .thenBy { it.label.lowercase() }
     )
 }
+
+@Composable
+internal fun EasySaveButton(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = EasyAccent,
+            contentColor = EasyBg,
+            disabledContainerColor = EasyTextSecondary.copy(alpha = 0.18f),
+            disabledContentColor = EasyTextSecondary.copy(alpha = 0.45f)
+        )
+    ) {
+        Text(label, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+internal fun EasyCloseButton(
+    label: String,
+    onClick: () -> Unit
+) {
+    OutlinedButton(
+        onClick = onClick,
+        border = BorderStroke(1.dp, EasyTextSecondary.copy(alpha = 0.35f)),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = EasySurfaceVariant,
+            contentColor = EasyTextPrimary
+        )
+    ) {
+        Text(label, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+internal fun UnsavedChangesConfirmDialog(
+    canSave: Boolean,
+    onSave: () -> Unit,
+    onDiscard: () -> Unit,
+    onCancel: () -> Unit
+) {
+    val s = LocalAppStrings.current
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    AlertDialog(
+        onDismissRequest = onCancel,
+        containerColor = EasySurface,
+        title = { Text(s.unsavedChangesTitle, color = EasyTextPrimary, fontWeight = FontWeight.Bold) },
+        text = { Text(s.unsavedChangesMsg, color = EasyTextSecondary) },
+        confirmButton = {
+            if (isLandscape) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onCancel) {
+                        Text(s.cancel, color = EasyTextSecondary, maxLines = 1, softWrap = false)
+                    }
+                    OutlinedButton(
+                        onClick = onDiscard,
+                        border = BorderStroke(1.dp, Color(0xFFEF5350).copy(alpha = 0.65f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF5350))
+                    ) {
+                        Text(s.discardChanges, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                    }
+                    if (canSave) {
+                        EasySaveButton(label = s.save, enabled = true, onClick = onSave)
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = onDiscard,
+                            border = BorderStroke(1.dp, Color(0xFFEF5350).copy(alpha = 0.65f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF5350))
+                        ) {
+                            Text(s.discardChanges, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                        }
+                        if (canSave) {
+                            EasySaveButton(label = s.save, enabled = true, onClick = onSave)
+                        }
+                    }
+                    TextButton(onClick = onCancel) {
+                        Text(s.cancel, color = EasyTextSecondary, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+    )
+}
+
+@Composable
+internal fun EasyInfoBanner(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = EasyBg.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, EasyTextSecondary.copy(alpha = 0.18f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 1.dp)
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(EasyAccent.copy(alpha = 0.14f))
+                    .border(1.3.dp, EasyAccent, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "i",
+                    color = EasyAccent,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 10.sp
+                )
+            }
+            Text(
+                text = text,
+                color = EasyAccent,
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}

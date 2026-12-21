@@ -1827,9 +1827,47 @@ internal fun EditGameMetadataDialog(
     val s = LocalAppStrings.current
     val previewBitmap = rememberFileBitmap(coverPath)
     val logoBitmap = rememberFileBitmap(logoPath)
+    var showUnsavedMetaConfirm by remember { mutableStateOf(false) }
+    val doSaveMeta = {
+        val parsedRating = ratingText.trim().replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 5.0) ?: 0.0
+        onSave(
+            title,
+            releaseYear,
+            genre,
+            developer,
+            publisher,
+            players,
+            parsedRating,
+            description,
+            coverPath,
+            logoPath,
+            logoCrop,
+            screenshotPaths,
+            videoUrl,
+            videoPath
+        )
+    }
+    val requestMetaClose = {
+        if (hasChanges) showUnsavedMetaConfirm = true else onDismiss()
+    }
+
+    if (showUnsavedMetaConfirm) {
+        UnsavedChangesConfirmDialog(
+            canSave = title.isNotBlank() && hasChanges,
+            onSave = {
+                showUnsavedMetaConfirm = false
+                doSaveMeta()
+            },
+            onDiscard = {
+                showUnsavedMetaConfirm = false
+                onDismiss()
+            },
+            onCancel = { showUnsavedMetaConfirm = false }
+        )
+    }
 
     androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestMetaClose,
         properties = androidx.compose.ui.window.DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false
@@ -1855,39 +1893,15 @@ internal fun EditGameMetadataDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TextButton(onClick = onDismiss) {
-                            Text(s.cancel, color = EasyTextSecondary)
-                        }
-                        Button(
-                            onClick = {
-                                val parsedRating = ratingText.trim().replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 5.0) ?: 0.0
-                                onSave(
-                                    title,
-                                    releaseYear,
-                                    genre,
-                                    developer,
-                                    publisher,
-                                    players,
-                                    parsedRating,
-                                    description,
-                                    coverPath,
-                                    logoPath,
-                                    logoCrop,
-                                    screenshotPaths,
-                                    videoUrl,
-                                    videoPath
-                                )
-                            },
+                        EasySaveButton(
+                            label = s.save,
                             enabled = title.isNotBlank() && hasChanges,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = EasyAccent,
-                                contentColor = EasyBg,
-                                disabledContainerColor = EasyTextSecondary.copy(alpha = 0.18f),
-                                disabledContentColor = EasyTextSecondary.copy(alpha = 0.45f)
-                            )
-                        ) {
-                            Text(s.save, fontWeight = FontWeight.Bold)
-                        }
+                            onClick = doSaveMeta
+                        )
+                        EasyCloseButton(
+                            label = s.close,
+                            onClick = requestMetaClose
+                        )
                     }
                 }
                 Row(
@@ -3074,6 +3088,43 @@ internal fun GoogleCoverSearchDialog(
 
 
 @Composable
+internal fun CreateFavoriteFolderDialog(
+    onDismiss: () -> Unit,
+    onCreate: (String) -> Unit
+) {
+    val s = LocalAppStrings.current
+    var folderName by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = EasySurface,
+        title = { Text(s.newFavFolder, color = EasyTextPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            OutlinedTextField(
+                value = folderName,
+                onValueChange = { folderName = it },
+                label = { Text(s.folderNameLabel) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = { onCreate(folderName) },
+                enabled = folderName.isNotBlank()
+            ) {
+                Text(s.create)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(s.cancel, color = EasyTextSecondary)
+            }
+        }
+    )
+}
+
+
+@Composable
 internal fun FavoriteFolderPickerDialog(
     game: GameItem,
     folders: List<FavoriteFolderItem>,
@@ -3081,55 +3132,126 @@ internal fun FavoriteFolderPickerDialog(
     onCreateFolder: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var newFolderName by remember { mutableStateOf("") }
+    val s = LocalAppStrings.current
+    var showNewFolderDialog by remember { mutableStateOf(false) }
+    val initialFolderIds = remember(game.id) { game.favoriteFolderIds.toSet() }
+    var selectedFolderIds by remember(game.id) { mutableStateOf(initialFolderIds) }
+    val hasChanges = selectedFolderIds != initialFolderIds
+    var showUnsavedFavConfirm by remember { mutableStateOf(false) }
+    val doSaveFavs = {
+        folders.forEach { folder ->
+            val want = folder.id in selectedFolderIds
+            val had = folder.id in game.favoriteFolderIds
+            if (want != had) {
+                onToggleFolder(folder.id)
+            }
+        }
+        onDismiss()
+    }
+    val requestFavClose = {
+        if (hasChanges) showUnsavedFavConfirm = true else onDismiss()
+    }
+
+    if (showUnsavedFavConfirm) {
+        UnsavedChangesConfirmDialog(
+            canSave = hasChanges,
+            onSave = {
+                showUnsavedFavConfirm = false
+                doSaveFavs()
+            },
+            onDiscard = {
+                showUnsavedFavConfirm = false
+                onDismiss()
+            },
+            onCancel = { showUnsavedFavConfirm = false }
+        )
+    }
+
+    if (showNewFolderDialog) {
+        CreateFavoriteFolderDialog(
+            onDismiss = { showNewFolderDialog = false },
+            onCreate = { folderName ->
+                onCreateFolder(folderName)
+                showNewFolderDialog = false
+            }
+        )
+    }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestFavClose,
         containerColor = EasySurface,
-        title = { Text("Cartelle Preferiti", color = EasyTextPrimary) },
+        title = { Text(s.manageFavFolders, color = EasyTextPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Scegli dove salvare \"${game.title}\":", color = EasyTextSecondary, fontSize = 13.sp)
-                folders.forEach { folder ->
-                    val checked = folder.id in game.favoriteFolderIds
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onToggleFolder(folder.id) }
-                            .padding(vertical = 2.dp)
-                    ) {
-                        Checkbox(checked = checked, onCheckedChange = { onToggleFolder(folder.id) })
-                        Text(folder.name, color = EasyTextPrimary, fontSize = 14.sp)
+                Text(
+                    text = s.favFoldersChoosePrompt.replace("%s", game.title),
+                    color = EasyTextSecondary,
+                    fontSize = 13.sp
+                )
+                EasyInfoBanner(text = s.favFoldersInfoBanner)
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalMinimumInteractiveComponentSize provides androidx.compose.ui.unit.Dp.Unspecified
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        folders.forEach { folder ->
+                            val checked = folder.id in selectedFolderIds
+                            val toggleLocal = {
+                                selectedFolderIds = if (checked) {
+                                    selectedFolderIds - folder.id
+                                } else {
+                                    selectedFolderIds + folder.id
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { toggleLocal() }
+                                    .padding(vertical = 3.dp, horizontal = 2.dp)
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { toggleLocal() },
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Text(folder.name, color = EasyTextPrimary, fontSize = 14.sp)
+                            }
+                        }
                     }
                 }
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Start
                 ) {
-                    OutlinedTextField(
-                        value = newFolderName,
-                        onValueChange = { newFolderName = it },
-                        label = { Text("Nuova cartella") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = {
-                            if (newFolderName.isNotBlank()) {
-                                onCreateFolder(newFolderName)
-                                newFolderName = ""
-                            }
-                        }
+                    OutlinedButton(
+                        onClick = { showNewFolderDialog = true },
+                        border = BorderStroke(1.dp, EasyAccent.copy(alpha = 0.7f)),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.height(34.dp)
                     ) {
-                        Icon(Icons.Default.CreateNewFolder, contentDescription = "Crea", tint = EasyAccent)
+                        Icon(Icons.Default.CreateNewFolder, contentDescription = null, tint = EasyAccent, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(s.newFavFolder, color = EasyTextPrimary, fontSize = 12.5.sp)
                     }
                 }
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss) {
-                Text("Chiudi")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                EasySaveButton(
+                    label = s.save,
+                    enabled = hasChanges,
+                    onClick = doSaveFavs
+                )
+                EasyCloseButton(
+                    label = s.close,
+                    onClick = requestFavClose
+                )
             }
         }
     )
@@ -4039,8 +4161,59 @@ internal fun PlatformEditorDialog(
         )
     }
 
+    val initialExtsText = remember(initial?.id) {
+        if (initial != null) initial.romExtensions.joinToString(", ") { ".$it" } else ""
+    }
+    val hasPlatformChanges = if (initial == null) {
+        selectedPreset != null ||
+            name.isNotBlank() ||
+            shortCode.isNotBlank() ||
+            iconAsset.isNotBlank() ||
+            extensionsText.isNotBlank() ||
+            romTreeUri.isNotBlank() ||
+            emulatorPackage.isNotBlank() ||
+            emulatorCustomPath.isNotBlank() ||
+            videoStorageMode != com.easylauncher.android.data.VideoStorageMode.LINK
+    } else {
+        name != initial.name ||
+            shortCode != initial.shortCode ||
+            iconAsset != initial.iconAsset ||
+            badgeColorHex != initial.badgeColorHex ||
+            extensionsText != initialExtsText ||
+            romTreeUri != initial.romTreeUri ||
+            scanSubfolders != initial.scanSubfolders ||
+            keepFolderStructure != initial.keepFolderStructure ||
+            emulatorPackage != initial.emulatorPackage ||
+            emulatorCustomPath != initial.emulatorCustomPath ||
+            videoStorageMode != initial.videoStorageMode
+    }
+    val canSavePlatform = if (initial == null) {
+        if (isPresetMode) (selectedPreset != null && name.isNotBlank()) else name.isNotBlank()
+    } else {
+        name.isNotBlank() && hasPlatformChanges
+    }
+    var showUnsavedPlatformConfirm by remember { mutableStateOf(false) }
+    val requestPlatformClose = {
+        if (hasPlatformChanges) showUnsavedPlatformConfirm = true else onDismiss()
+    }
+
+    if (showUnsavedPlatformConfirm) {
+        UnsavedChangesConfirmDialog(
+            canSave = canSavePlatform,
+            onSave = {
+                showUnsavedPlatformConfirm = false
+                doSave()
+            },
+            onDiscard = {
+                showUnsavedPlatformConfirm = false
+                onDismiss()
+            },
+            onCancel = { showUnsavedPlatformConfirm = false }
+        )
+    }
+
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestPlatformClose,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false
@@ -4066,15 +4239,15 @@ internal fun PlatformEditorDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TextButton(onClick = onDismiss) {
-                            Text("Annulla", color = EasyTextSecondary)
-                        }
-                        Button(
-                            onClick = doSave,
-                            enabled = name.isNotBlank()
-                        ) {
-                            Text("Salva", fontWeight = FontWeight.Bold)
-                        }
+                        EasySaveButton(
+                            label = s.save,
+                            enabled = canSavePlatform,
+                            onClick = doSave
+                        )
+                        EasyCloseButton(
+                            label = s.close,
+                            onClick = requestPlatformClose
+                        )
                     }
                 }
                 if (isLandscape) {
