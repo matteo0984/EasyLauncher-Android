@@ -206,9 +206,14 @@ object RetroAchievementsClient {
         }.getOrNull()
     }
 
-    private fun loadConsoleGameList(context: Context, consoleId: Int, apiKey: String): JSONArray? {
+    private fun loadConsoleGameList(
+        context: Context,
+        consoleId: Int,
+        apiKey: String,
+        forceRefresh: Boolean = false
+    ): JSONArray? {
         val cacheFile = File(context.filesDir, "ra_console_${consoleId}.json")
-        if (cacheFile.isFile && (System.currentTimeMillis() - cacheFile.lastModified()) < CACHE_TTL_MS) {
+        if (!forceRefresh && cacheFile.isFile && (System.currentTimeMillis() - cacheFile.lastModified()) < CACHE_TTL_MS) {
             runCatching { JSONArray(cacheFile.readText()) }.getOrNull()?.let { return it }
         }
         val url = "$RA_API_BASE/API_GetGameList.php?i=$consoleId&h=1&f=1&y=${URLEncoder.encode(apiKey, "UTF-8")}"
@@ -218,7 +223,7 @@ object RetroAchievementsClient {
         return arr
     }
 
-    internal fun matchGameIdFromList(games: JSONArray, title: String, romMd5: String?): Int? {
+    internal fun matchGameInfoFromList(games: JSONArray, title: String, romMd5: String?): Pair<Int, Int>? {
         if (!romMd5.isNullOrBlank()) {
             val targetHash = romMd5.lowercase()
             for (i in 0 until games.length()) {
@@ -227,12 +232,13 @@ object RetroAchievementsClient {
                 for (j in 0 until hashes.length()) {
                     if (hashes.optString(j, "").lowercase() == targetHash) {
                         val id = g.optInt("ID", 0)
-                        if (id > 0) return id
+                        if (id > 0) return id to g.optInt("NumAchievements", 0)
                     }
                 }
             }
         }
         var bestId: Int? = null
+        var bestTotal = 0
         var bestScore = 0.0
         for (i in 0 until games.length()) {
             val g = games.optJSONObject(i) ?: continue
@@ -243,9 +249,98 @@ object RetroAchievementsClient {
             if (score >= 0.80 && score > bestScore) {
                 bestScore = score
                 bestId = id
+                bestTotal = g.optInt("NumAchievements", 0)
             }
         }
-        return bestId
+        return bestId?.let { it to bestTotal }
+    }
+
+    internal fun matchGameIdFromList(games: JSONArray, title: String, romMd5: String?): Int? =
+        matchGameInfoFromList(games, title, romMd5)?.first
+
+    private fun fetchUserCompletionProgress(username: String, apiKey: String): Map<Int, Pair<Int, Int>> {
+        val user = username.trim()
+        val key = apiKey.trim()
+        if (user.isEmpty() || key.isEmpty()) return emptyMap()
+        val out = HashMap<Int, Pair<Int, Int>>()
+        var offset = 0
+        val count = 500
+        runCatching {
+            while (true) {
+                val url = "$RA_API_BASE/API_GetUserCompletionProgress.php" +
+                    "?u=${URLEncoder.encode(user, "UTF-8")}" +
+                    "&y=${URLEncoder.encode(key, "UTF-8")}" +
+                    "&c=$count&o=$offset"
+                val raw = httpGet(url) ?: break
+                val data = runCatching { JSONObject(raw) }.getOrNull() ?: break
+                val results = data.optJSONArray("Results") ?: break
+                if (results.length() == 0) break
+                for (i in 0 until results.length()) {
+                    val item = results.optJSONObject(i) ?: continue
+                    val gid = item.optInt("GameID", 0)
+                    if (gid <= 0) continue
+                    val awarded = item.optInt("NumAwarded", 0)
+                    val maxPos = item.optInt("MaxPossible", 0)
+                    out[gid] = awarded to maxPos
+                }
+                val total = data.optInt("Total", 0)
+                offset += results.length()
+                if (offset >= total || results.length() < count) break
+            }
+        }
+        return out
+    }
+
+    suspend fun scanCompatibleGames(
+        context: Context,
+        username: String,
+        apiKey: String,
+        batches: List<Pair<String, List<GameItem>>>,
+        onProgress: (done: Int, total: Int, platformName: String) -> Unit
+    ): Map<Long, Triple<Int, Int, Int>> = withContext(Dispatchers.IO) {
+        val user = username.trim()
+        val key = apiKey.trim()
+        if (user.isEmpty() || key.isEmpty()) return@withContext emptyMap()
+
+        val userProgress = fetchUserCompletionProgress(user, key)
+        val total = batches.sumOf { it.second.size }
+        var done = 0
+        val consoleLists = HashMap<Int, JSONArray?>()
+        val results = HashMap<Long, Triple<Int, Int, Int>>(total)
+
+        for ((platName, games) in batches) {
+            val cid = resolveConsoleId(platName)
+            val raGames = if (cid != null) {
+                consoleLists.getOrPut(cid) { loadConsoleGameList(context, cid, key, forceRefresh = true) }
+            } else null
+
+            for (g in games) {
+                kotlinx.coroutines.currentCoroutineContext().let { ctx ->
+                    if (!kotlinx.coroutines.Job.Key.let { ctx[it]?.isActive != false }) {
+                        return@withContext results
+                    }
+                }
+                val info = if (raGames != null) {
+                    val md5 = computeRomMd5(context, g.romUri)
+                    matchGameInfoFromList(raGames, g.title, md5)
+                } else null
+
+                if (info != null && info.first > 0) {
+                    val (raId, listTotal) = info
+                    val (uUnl, uTot) = userProgress[raId] ?: (0 to 0)
+                    val achTot = maxOf(listTotal, uTot)
+                    val achUnl = if (achTot > 0) uUnl.coerceAtMost(achTot) else 0
+                    results[g.id] = Triple(raId, achTot, achUnl)
+                } else {
+                    results[g.id] = Triple(0, 0, 0)
+                }
+                done += 1
+                if (done % 10 == 0 || done == total) {
+                    withContext(Dispatchers.Main) { onProgress(done, total, platName) }
+                }
+            }
+        }
+        results
     }
 
     suspend fun fetchGameProgress(
@@ -261,7 +356,7 @@ object RetroAchievementsClient {
         val key = apiKey.trim()
         if (user.isEmpty() || key.isEmpty()) return@withContext null
 
-        val raId = knownRaId ?: run {
+        val raId = knownRaId?.takeIf { it > 0 } ?: run {
             val cid = resolveConsoleId(platformName) ?: return@withContext null
             val list = loadConsoleGameList(context, cid, key) ?: return@withContext null
             val md5 = computeRomMd5(context, romUri)

@@ -127,7 +127,9 @@ class LauncherRepository(private val context: Context? = null) {
                         players = o.optString("players", ""),
                         rating = o.optDouble("rating", 0.0).takeIf { !it.isNaN() } ?: 0.0,
                         logoPath = o.optString("logoPath", ""),
-                        logoCrop = o.optBoolean("logoCrop", false)
+                        logoCrop = o.optBoolean("logoCrop", false),
+                        customEmulatorPackage = o.optString("customEmulatorPackage", ""),
+                        customEmulatorCore = o.optString("customEmulatorCore", "")
                     )
                 }
                 val akObj = root.optJSONObject("apiKeys")
@@ -259,7 +261,9 @@ class LauncherRepository(private val context: Context? = null) {
                         if (g.players.isNotBlank()) put("players", g.players)
                         if (g.rating > 0.0) put("rating", g.rating)
                         if (g.logoPath.isNotBlank()) put("logoPath", g.logoPath)
-                    if (g.logoCrop) put("logoCrop", true)
+                        if (g.logoCrop) put("logoCrop", true)
+                        if (g.customEmulatorPackage.isNotBlank()) put("customEmulatorPackage", g.customEmulatorPackage)
+                        if (g.customEmulatorCore.isNotBlank()) put("customEmulatorCore", g.customEmulatorCore)
                         if (g.extraDiscs.isNotEmpty()) {
                             put("extraDiscs", JSONArray().apply {
                                 g.extraDiscs.forEach { d ->
@@ -529,7 +533,9 @@ class LauncherRepository(private val context: Context? = null) {
         logoCrop: Boolean,
         screenshotPaths: List<String>,
         videoUrl: String,
-        videoPath: String
+        videoPath: String,
+        customEmulatorPackage: String = "",
+        customEmulatorCore: String = ""
     ) {
         val cleanTitle = title.trim()
         updateAndPersist { cur ->
@@ -550,7 +556,9 @@ class LauncherRepository(private val context: Context? = null) {
                             logoCrop = logoCrop && logoPath.isNotBlank(),
                             screenshotPaths = screenshotPaths.filter { it.isNotBlank() },
                             videoUrl = videoUrl.trim(),
-                            videoPath = videoPath.trim()
+                            videoPath = videoPath.trim(),
+                            customEmulatorPackage = customEmulatorPackage.trim(),
+                            customEmulatorCore = customEmulatorCore.trim()
                         )
                     } else g
                 }
@@ -1137,6 +1145,24 @@ class LauncherRepository(private val context: Context? = null) {
                             raGameId = raGameId,
                             raAchievementsTotal = total,
                             raAchievementsUnlocked = unlocked
+                        )
+                    } else g
+                }
+            )
+        }
+    }
+
+    fun updateGamesRetroAchievementsBatch(updates: Map<Long, Triple<Int, Int, Int>>) {
+        if (updates.isEmpty()) return
+        updateAndPersist { cur ->
+            cur.copy(
+                games = cur.games.map { g ->
+                    val upd = updates[g.id]
+                    if (upd != null) {
+                        g.copy(
+                            raGameId = upd.first,
+                            raAchievementsTotal = upd.second,
+                            raAchievementsUnlocked = upd.third
                         )
                     } else g
                 }

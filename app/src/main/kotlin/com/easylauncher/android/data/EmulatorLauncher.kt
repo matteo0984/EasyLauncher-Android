@@ -62,8 +62,16 @@ object EmulatorLauncher {
                 LaunchResult.Error(t.message ?: "Errore avvio app Android")
             }
         }
-        val custom = platform?.emulatorCustomPath?.trim().orEmpty()
+        val gamePkgOverride = game.customEmulatorPackage.trim()
+        val gameCoreOverride = game.customEmulatorCore.trim()
+        val custom = when {
+            gameCoreOverride.isNotBlank() -> gameCoreOverride
+            gamePkgOverride.isNotBlank() -> ""
+            else -> platform?.emulatorCustomPath?.trim().orEmpty()
+        }
         val pkg = when {
+            gamePkgOverride.isNotBlank() -> gamePkgOverride
+            gameCoreOverride.isNotBlank() -> "com.retroarch.aarch64"
             custom.isNotBlank() && custom.contains(".") && !custom.contains("/") && !custom.contains(":") && !custom.endsWith(".so") -> custom
             else -> platform?.emulatorPackage?.ifBlank { "com.retroarch.aarch64" } ?: "com.retroarch.aarch64"
         }

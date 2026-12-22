@@ -3,7 +3,7 @@ package com.easylauncher.android.ui
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.easylauncher.android.data.AppLanguage
 
-data class AppStrings(
+class AppStrings(
     val settings: String,
     val close: String,
     val cancel: String,
@@ -229,10 +229,6 @@ data class AppStrings(
     val raLockedLabel: String,
     val raPointsFmt: (Int) -> String,
     val raSettingsSub: String,
-    val raSettingsHint: String,
-    val raGetKeyLink: String,
-    val raUsernameLabel: String,
-    val raApiKeyLabel: String,
     val darkThemeSub: String,
     val lightThemeSub: String,
     val appDrawerBtn: String,
@@ -381,7 +377,7 @@ private val stringsEn = AppStrings(
     confirmDeleteFolderMsg = { n -> "Delete \"$n\"? Games will remain in your library." },
     addToFavorites = "Add to favorites",
     manageFavFolders = "Add / Remove from Favorites",
-    editMetadata = "Edit metadata",
+    editMetadata = "Edit Metadata/Emulator",
     dragOrChoose = "Drag here\nor choose",
     searchGoogle = "Search on Google",
     chooseFromFile = "Choose from file",
@@ -522,10 +518,6 @@ private val stringsEn = AppStrings(
     raLockedLabel = "Locked",
     raPointsFmt = { pts -> "$pts pts" },
     raSettingsSub = "Username and Web API Key",
-    raSettingsHint = "Enter your RetroAchievements username and personal Web API Key (not your account password).",
-    raGetKeyLink = "Get Web API Key on retroachievements.org →",
-    raUsernameLabel = "RetroAchievements Username",
-    raApiKeyLabel = "RetroAchievements Web API Key",
     darkThemeSub = "Dark background optimized for OLED screens",
     lightThemeSub = "Bright high-contrast interface",
     appDrawerBtn = "Apps",
@@ -641,7 +633,7 @@ private val stringsIt = AppStrings(
     confirmDeleteFolderMsg = { n -> "Eliminare \"$n\"? I giochi resteranno nella libreria." },
     addToFavorites = "Aggiungi a preferiti",
     manageFavFolders = "Aggiungi/Rimuovi da Preferiti",
-    editMetadata = "Modifica metadati",
+    editMetadata = "Modifica Metadati/Emulatore",
     dragOrChoose = "Trascina qui\no scegli",
     searchGoogle = "Cerca su Google",
     chooseFromFile = "Scegli da file",
@@ -782,10 +774,6 @@ private val stringsIt = AppStrings(
     raLockedLabel = "Bloccato",
     raPointsFmt = { pts -> "$pts pt" },
     raSettingsSub = "Nome utente e Web API Key",
-    raSettingsHint = "Inserisci il tuo nome utente RetroAchievements e la tua Web API Key personale (non la password dell'account).",
-    raGetKeyLink = "Ottieni Web API Key su retroachievements.org →",
-    raUsernameLabel = "Username RetroAchievements",
-    raApiKeyLabel = "Web API Key RetroAchievements",
     darkThemeSub = "Sfondo scuro ottimizzato per schermi OLED",
     lightThemeSub = "Interfaccia luminosa ad alto contrasto",
     appDrawerBtn = "App",
@@ -901,7 +889,7 @@ private val stringsFr = AppStrings(
     confirmDeleteFolderMsg = { n -> "Supprimer \"$n\" ? Les jeux resteront dans la bibliothèque." },
     addToFavorites = "Ajouter aux favoris",
     manageFavFolders = "Ajouter / Retirer des favoris",
-    editMetadata = "Modifier les métadonnées",
+    editMetadata = "Modifier Métadonnées/Émulateur",
     dragOrChoose = "Glisser ici\nou choisir",
     searchGoogle = "Chercher sur Google",
     chooseFromFile = "Choisir un fichier",
@@ -1042,10 +1030,6 @@ private val stringsFr = AppStrings(
     raLockedLabel = "Verrouillé",
     raPointsFmt = { pts -> "$pts pts" },
     raSettingsSub = "Nom d'utilisateur et clé API Web",
-    raSettingsHint = "Entrez votre nom d'utilisateur RetroAchievements et votre clé API Web personnelle (pas votre mot de passe).",
-    raGetKeyLink = "Obtenir la clé API Web sur retroachievements.org →",
-    raUsernameLabel = "Nom d'utilisateur RetroAchievements",
-    raApiKeyLabel = "Clé API Web RetroAchievements",
     darkThemeSub = "Fond sombre optimisé pour écrans OLED",
     lightThemeSub = "Interface lumineuse à haut contraste",
     appDrawerBtn = "Apps",
@@ -1161,7 +1145,7 @@ private val stringsEs = AppStrings(
     confirmDeleteFolderMsg = { n -> "¿Eliminar \"$n\"? Los juegos seguirán en tu biblioteca." },
     addToFavorites = "Añadir a favoritos",
     manageFavFolders = "Añadir / Quitar de favoritos",
-    editMetadata = "Editar metadatos",
+    editMetadata = "Editar Metadatos/Emulador",
     dragOrChoose = "Arrastra aquí\no elige",
     searchGoogle = "Buscar en Google",
     chooseFromFile = "Elegir archivo",
@@ -1302,10 +1286,6 @@ private val stringsEs = AppStrings(
     raLockedLabel = "Bloqueado",
     raPointsFmt = { pts -> "$pts pts" },
     raSettingsSub = "Usuario y clave API Web",
-    raSettingsHint = "Introduce tu nombre de usuario de RetroAchievements y tu clave API Web personal (no la contraseña de tu cuenta).",
-    raGetKeyLink = "Obtener clave API Web en retroachievements.org →",
-    raUsernameLabel = "Usuario RetroAchievements",
-    raApiKeyLabel = "Clave API Web RetroAchievements",
     darkThemeSub = "Fondo oscuro optimizado para pantallas OLED",
     lightThemeSub = "Interfaz luminosa de alto contraste",
     appDrawerBtn = "Apps",
@@ -1421,7 +1401,7 @@ private val stringsDe = AppStrings(
     confirmDeleteFolderMsg = { n -> "\"$n\" löschen? Spiele bleiben in der Bibliothek." },
     addToFavorites = "Zu Favoriten hinzufügen",
     manageFavFolders = "Zu Favoriten hinzufügen / entfernen",
-    editMetadata = "Metadaten bearbeiten",
+    editMetadata = "Metadaten/Emulator bearbeiten",
     dragOrChoose = "Hierher ziehen\noder wählen",
     searchGoogle = "Bei Google suchen",
     chooseFromFile = "Datei wählen",
@@ -1562,10 +1542,6 @@ private val stringsDe = AppStrings(
     raLockedLabel = "Gesperrt",
     raPointsFmt = { pts -> "$pts Pkt" },
     raSettingsSub = "Benutzername und Web-API-Schlüssel",
-    raSettingsHint = "Gib deinen RetroAchievements-Benutzernamen und deinen persönlichen Web-API-Schlüssel ein (nicht dein Kontopasswort).",
-    raGetKeyLink = "Web-API-Schlüssel auf retroachievements.org →",
-    raUsernameLabel = "RetroAchievements-Benutzername",
-    raApiKeyLabel = "RetroAchievements-Web-API-Schlüssel",
     darkThemeSub = "Dunkler Hintergrund, optimiert für OLED-Displays",
     lightThemeSub = "Helle Oberfläche mit hohem Kontrast",
     appDrawerBtn = "Apps",
@@ -1605,3 +1581,156 @@ fun stringsFor(language: AppLanguage): AppStrings = when (language) {
 }
 
 val LocalAppStrings = staticCompositionLocalOf { stringsEn }
+
+val AppStrings.tabMetadata: String
+    get() = when {
+        this === stringsIt -> "Metadati"
+        this === stringsFr -> "Métadonnées"
+        this === stringsEs -> "Metadatos"
+        this === stringsDe -> "Metadaten"
+        else -> "Metadata"
+    }
+
+val AppStrings.tabEmulator: String
+    get() = when {
+        this === stringsIt -> "Emulatore"
+        this === stringsFr -> "Émulateur"
+        this === stringsEs -> "Emulador"
+        this === stringsDe -> "Emulator"
+        else -> "Emulator"
+    }
+
+val AppStrings.gameEmuOverrideHint: String
+    get() = when {
+        this === stringsIt -> "Qui puoi scegliere un'altra applicazione o un altro core RetroArch per questo singolo gioco, sostituendo quello predefinito della piattaforma."
+        this === stringsFr -> "Ici, vous pouvez choisir une autre application ou un autre cœur RetroArch pour ce jeu, en remplaçant celui par défaut de la plateforme."
+        this === stringsEs -> "Aquí puedes elegir otra aplicación o núcleo de RetroArch para este juego, sustituyendo el predeterminado de la plataforma."
+        this === stringsDe -> "Hier kannst du für dieses einzelne Spiel eine andere Emulator-App oder einen anderen RetroArch-Core auswählen und den Plattform-Standard überschreiben."
+        else -> "Here you can choose another emulator app or RetroArch core for this single game, overriding the platform default."
+    }
+
+val AppStrings.usePlatformDefaultEmu: String
+    get() = when {
+        this === stringsIt -> "Usa predefinito piattaforma"
+        this === stringsFr -> "Utiliser par défaut plateforme"
+        this === stringsEs -> "Usar predeterminado plataforma"
+        this === stringsDe -> "Plattform-Standard verwenden"
+        else -> "Use platform default"
+    }
+
+data class RaScanStrings(
+    val title: String,
+    val btn: String,
+    val stop: String,
+    val selectAll: String,
+    val selectNone: String,
+    val statsSummaryFmt: (Int, Int, Int) -> String,
+    val progressFmt: (Int, Int, String) -> String,
+    val doneFmt: (Int, Int) -> String,
+    val emuHint: String
+)
+
+private val raScanEn = RaScanStrings(
+    title = "Compatible games scan",
+    btn = "Scan compatible games",
+    stop = "Stop",
+    selectAll = "All",
+    selectNone = "None",
+    statsSummaryFmt = { sCnt, u, t -> "Synced games: $sCnt · Unlocked: $u / $t" },
+    progressFmt = { d, t, p -> "Scanning: $d / $t ($p)" },
+    doneFmt = { f, t -> "Scan completed: $f compatible games out of $t checked." },
+    emuHint = "EasyLauncher syncs and displays your progress, but to unlock achievements while playing you also need to sign in with your RetroAchievements account inside each emulator (which must support this feature)."
+)
+
+private val raScanIt = RaScanStrings(
+    title = "Scansione giochi compatibili",
+    btn = "Scansiona giochi compatibili",
+    stop = "Interrompi",
+    selectAll = "Tutte",
+    selectNone = "Nessuna",
+    statsSummaryFmt = { sCnt, u, t -> "Giochi compatibili: $sCnt · Sbloccati: $u / $t" },
+    progressFmt = { d, t, p -> "Scansione: $d / $t ($p)" },
+    doneFmt = { f, t -> "Scansione completata: $f giochi compatibili su $t controllati." },
+    emuHint = "EasyLauncher sincronizza e mostra i tuoi progressi, ma per sbloccare i trofei mentre giochi è necessario accedere con il proprio account RetroAchievements anche all'interno del singolo emulatore (che deve supportare questa funzione)."
+)
+
+private val raScanFr = RaScanStrings(
+    title = "Analyse des jeux compatibles",
+    btn = "Analyser les jeux compatibles",
+    stop = "Arrêter",
+    selectAll = "Toutes",
+    selectNone = "Aucune",
+    statsSummaryFmt = { sCnt, u, t -> "Jeux compatibles : $sCnt · Débloqués : $u / $t" },
+    progressFmt = { d, t, p -> "Analyse : $d / $t ($p)" },
+    doneFmt = { f, t -> "Analyse terminée : $f jeux compatibles sur $t vérifiés." },
+    emuHint = "EasyLauncher synchronise et affiche votre progression, mais pour débloquer des succès en jouant, vous devez également vous connecter à votre compte RetroAchievements dans chaque émulateur (qui doit prendre en charge cette fonction)."
+)
+
+private val raScanEs = RaScanStrings(
+    title = "Escaneo de juegos compatibles",
+    btn = "Escanear juegos compatibles",
+    stop = "Detener",
+    selectAll = "Todas",
+    selectNone = "Ninguna",
+    statsSummaryFmt = { sCnt, u, t -> "Juegos compatibles: $sCnt · Desbloqueados: $u / $t" },
+    progressFmt = { d, t, p -> "Escaneando: $d / $t ($p)" },
+    doneFmt = { f, t -> "Escaneo completado: $f juegos compatibles de $t comprobados." },
+    emuHint = "EasyLauncher sincroniza y muestra tu progreso, pero para desbloquear logros mientras juegas también debes iniciar sesión con tu cuenta de RetroAchievements dentro de cada emulador (que debe admitir esta función)."
+)
+
+private val raScanDe = RaScanStrings(
+    title = "Suche nach kompatiblen Spielen",
+    btn = "Kompatible Spiele scannen",
+    stop = "Abbrechen",
+    selectAll = "Alle",
+    selectNone = "Keine",
+    statsSummaryFmt = { sCnt, u, t -> "Kompatible Spiele: $sCnt · Freigeschaltet: $u / $t" },
+    progressFmt = { d, t, p -> "Scanne: $d / $t ($p)" },
+    doneFmt = { f, t -> "Scan abgeschlossen: $f kompatible Spiele von $t geprüft." },
+    emuHint = "EasyLauncher synchronisiert und zeigt deinen Fortschritt an, aber um Erfolge beim Spielen freizuschalten, musst du dich auch im jeweiligen Emulator mit deinem RetroAchievements-Konto anmelden (sofern unterstützt)."
+)
+
+val AppStrings.raScan: RaScanStrings
+    get() = when {
+        this === stringsIt -> raScanIt
+        this === stringsFr -> raScanFr
+        this === stringsEs -> raScanEs
+        this === stringsDe -> raScanDe
+        else -> raScanEn
+    }
+
+val AppStrings.raSettingsHint: String
+    get() = when {
+        this === stringsIt -> "Inserisci il tuo nome utente RetroAchievements e la tua Web API Key personale (non la password dell'account)."
+        this === stringsFr -> "Entrez votre nom d'utilisateur RetroAchievements et votre clé API Web personnelle (pas votre mot de passe)."
+        this === stringsEs -> "Introduce tu nombre de usuario de RetroAchievements y tu clave API Web personal (no la contraseña de tu cuenta)."
+        this === stringsDe -> "Gib deinen RetroAchievements-Benutzernamen und deinen persönlichen Web-API-Schlüssel ein (nicht dein Kontopasswort)."
+        else -> "Enter your RetroAchievements username and personal Web API Key (not your account password)."
+    }
+
+val AppStrings.raGetKeyLink: String
+    get() = when {
+        this === stringsIt -> "Ottieni Web API Key su retroachievements.org →"
+        this === stringsFr -> "Obtenir la clé API Web sur retroachievements.org →"
+        this === stringsEs -> "Obtener clave API Web en retroachievements.org →"
+        this === stringsDe -> "Web-API-Schlüssel auf retroachievements.org →"
+        else -> "Get Web API Key on retroachievements.org →"
+    }
+
+val AppStrings.raUsernameLabel: String
+    get() = when {
+        this === stringsIt -> "Username RetroAchievements"
+        this === stringsFr -> "Nom d'utilisateur RetroAchievements"
+        this === stringsEs -> "Usuario RetroAchievements"
+        this === stringsDe -> "RetroAchievements-Benutzername"
+        else -> "RetroAchievements Username"
+    }
+
+val AppStrings.raApiKeyLabel: String
+    get() = when {
+        this === stringsIt -> "Web API Key RetroAchievements"
+        this === stringsFr -> "Clé API Web RetroAchievements"
+        this === stringsEs -> "Clave API Web RetroAchievements"
+        this === stringsDe -> "RetroAchievements-Web-API-Schlüssel"
+        else -> "RetroAchievements Web API Key"
+    }

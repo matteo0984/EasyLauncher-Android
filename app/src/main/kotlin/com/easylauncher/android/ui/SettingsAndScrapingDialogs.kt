@@ -2538,17 +2538,62 @@ internal fun ApiKeysDialog(
 @Composable
 internal fun RetroAchievementsSettingsDialog(
     initial: ScrapingApiKeys,
+    platforms: List<PlatformItem>,
+    games: List<GameItem>,
+    onApplyScanResults: (Map<Long, Triple<Int, Int, Int>>) -> Unit,
     onDismiss: () -> Unit,
     onSave: (String, String) -> Unit
 ) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var username by remember { mutableStateOf(initial.raUsername) }
     var apiKey by remember { mutableStateOf(initial.raApiKey) }
     val hasChanges = username.trim() != initial.raUsername.trim() ||
         apiKey.trim() != initial.raApiKey.trim()
     var showUnsavedRaConfirm by remember { mutableStateOf(false) }
+
+    // Mappa piattaforme -> rootId per raggruppare automaticamente le sottocartelle
+    val parentMap = remember(platforms) { platforms.associate { it.id to it.parentId } }
+    fun rootOf(pid: Long): Long {
+        var cur = pid
+        val seen = HashSet<Long>()
+        while (parentMap[cur] != null && seen.add(cur)) {
+            cur = parentMap[cur]!!
+        }
+        return cur
+    }
+    val rootPlatforms = remember(platforms) {
+        platforms.filter { it.parentId == null && it.shortCode != "AND" }
+    }
+    val visibleGames = remember(games) { games.filter { !it.isHidden } }
+    val platCounts = remember(rootPlatforms, visibleGames) {
+        val counts = HashMap<Long, Int>()
+        for (p in rootPlatforms) counts[p.id] = 0
+        for (g in visibleGames) {
+            val rpid = rootOf(g.platformId)
+            if (counts.containsKey(rpid)) counts[rpid] = (counts[rpid] ?: 0) + 1
+        }
+        counts
+    }
+
+    var selectedRootIds by remember(rootPlatforms) {
+        mutableStateOf(rootPlatforms.map { it.id }.toSet())
+    }
+    var scanJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val isScanning = scanJob != null
+    var scanDone by remember { mutableStateOf(0) }
+    var scanTotal by remember { mutableStateOf(0) }
+    var scanStatus by remember { mutableStateOf<String?>(null) }
+
+    val syncedGamesCount = remember(visibleGames) {
+        visibleGames.count { (it.raGameId ?: 0) > 0 || it.raAchievementsTotal > 0 }
+    }
+    val sumUnlocked = remember(visibleGames) { visibleGames.sumOf { it.raAchievementsUnlocked } }
+    val sumTotal = remember(visibleGames) { visibleGames.sumOf { it.raAchievementsTotal } }
+
     val requestRaClose = {
+        scanJob?.cancel()
         if (hasChanges) showUnsavedRaConfirm = true else onDismiss()
     }
     if (showUnsavedRaConfirm) {
@@ -2580,7 +2625,10 @@ internal fun RetroAchievementsSettingsDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 500.dp)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
@@ -2602,6 +2650,29 @@ internal fun RetroAchievementsSettingsDialog(
                         }
                     }
                 )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(EasyAccent.copy(alpha = 0.08f))
+                        .border(1.dp, EasyAccent.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        Icons.Default.Info,
+                        contentDescription = null,
+                        tint = EasyAccent,
+                        modifier = Modifier.size(16.dp).padding(top = 1.dp)
+                    )
+                    Text(
+                        s.raScan.emuHint,
+                        color = EasyTextSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    )
+                }
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
@@ -2615,6 +2686,151 @@ internal fun RetroAchievementsSettingsDialog(
                     label = s.raApiKeyLabel,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Text(
+                    s.raScan.statsSummaryFmt(syncedGamesCount, sumUnlocked, sumTotal),
+                    color = EasyTextSecondary,
+                    fontSize = 12.sp
+                )
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+                Text(
+                    s.raScan.title,
+                    color = EasyTextPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = { selectedRootIds = rootPlatforms.map { it.id }.toSet() },
+                        enabled = !isScanning,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.weight(1f).height(32.dp)
+                    ) {
+                        Text(s.raScan.selectAll, fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { selectedRootIds = emptySet() },
+                        enabled = !isScanning,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.weight(1f).height(32.dp)
+                    ) {
+                        Text(s.raScan.selectNone, fontSize = 12.sp)
+                    }
+                }
+                val canScan = selectedRootIds.isNotEmpty() && username.isNotBlank() && apiKey.isNotBlank()
+                Button(
+                    onClick = {
+                        if (isScanning) {
+                            scanJob?.cancel()
+                            scanJob = null
+                            return@Button
+                        }
+                        val grouped = HashMap<Long, MutableList<GameItem>>()
+                        for (rid in selectedRootIds) grouped[rid] = mutableListOf()
+                        for (g in visibleGames) {
+                            val rpid = rootOf(g.platformId)
+                            grouped[rpid]?.add(g)
+                        }
+                        val batches = rootPlatforms.mapNotNull { rp ->
+                            val list = grouped[rp.id]
+                            if (list != null && list.isNotEmpty()) rp.name to list.toList() else null
+                        }
+                        if (batches.isEmpty()) return@Button
+                        scanTotal = batches.sumOf { it.second.size }
+                        scanDone = 0
+                        scanStatus = s.raScan.progressFmt(0, scanTotal, batches.first().first)
+                        scanJob = scope.launch {
+                            try {
+                                val res = com.easylauncher.android.data.RetroAchievementsClient.scanCompatibleGames(
+                                    context = context,
+                                    username = username.trim(),
+                                    apiKey = apiKey.trim(),
+                                    batches = batches
+                                ) { done, tot, platName ->
+                                    scanDone = done
+                                    scanTotal = tot
+                                    scanStatus = s.raScan.progressFmt(done, tot, platName)
+                                }
+                                onApplyScanResults(res)
+                                val found = res.values.count { it.first > 0 }
+                                scanStatus = s.raScan.doneFmt(found, res.size)
+                            } finally {
+                                scanJob = null
+                            }
+                        }
+                    },
+                    enabled = isScanning || canScan,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EasyAccent,
+                        contentColor = EasyBg,
+                        disabledContainerColor = EasyAccent.copy(alpha = 0.28f),
+                        disabledContentColor = EasyTextSecondary.copy(alpha = 0.6f)
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().height(36.dp)
+                ) {
+                    Text(
+                        if (isScanning) s.raScan.stop else s.raScan.btn,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 170.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(EasyBg.copy(alpha = 0.6f))
+                        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 4.dp)
+                ) {
+                    for (rp in rootPlatforms) {
+                        val isSel = rp.id in selectedRootIds
+                        val cnt = platCounts[rp.id] ?: 0
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !isScanning) {
+                                    selectedRootIds = if (isSel) selectedRootIds - rp.id else selectedRootIds + rp.id
+                                }
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = isSel,
+                                onCheckedChange = if (isScanning) null else { _ ->
+                                    selectedRootIds = if (isSel) selectedRootIds - rp.id else selectedRootIds + rp.id
+                                }
+                            )
+                            Text(
+                                "${rp.name} ($cnt)",
+                                color = EasyTextPrimary,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+                if (isScanning && scanTotal > 0) {
+                    LinearProgressIndicator(
+                        progress = { (scanDone.toFloat() / scanTotal.toFloat()).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = EasyAccent,
+                        trackColor = Color.White.copy(alpha = 0.12f),
+                        drawStopIndicator = {}
+                    )
+                }
+                if (scanStatus != null) {
+                    Text(
+                        scanStatus!!,
+                        color = EasyTextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
             }
         },
         confirmButton = {
@@ -2625,7 +2841,10 @@ internal fun RetroAchievementsSettingsDialog(
                 EasySaveButton(
                     label = s.save,
                     enabled = hasChanges,
-                    onClick = { onSave(username.trim(), apiKey.trim()) }
+                    onClick = {
+                        scanJob?.cancel()
+                        onSave(username.trim(), apiKey.trim())
+                    }
                 )
                 EasyCloseButton(
                     label = s.close,

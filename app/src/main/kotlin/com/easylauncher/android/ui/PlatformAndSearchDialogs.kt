@@ -1666,6 +1666,7 @@ private enum class EditMediaSubPage { COVER, LOGO, SCREENSHOTS, VIDEO }
 internal fun EditGameMetadataDialog(
     game: GameItem,
     platformName: String = "",
+    platform: PlatformItem? = null,
     onDismiss: () -> Unit,
     onSave: (
         title: String,
@@ -1681,7 +1682,9 @@ internal fun EditGameMetadataDialog(
         logoCrop: Boolean,
         screenshotPaths: List<String>,
         videoUrl: String,
-        videoPath: String
+        videoPath: String,
+        customEmulatorPackage: String,
+        customEmulatorCore: String
     ) -> Unit
 ) {
     val context = LocalContext.current
@@ -1705,6 +1708,21 @@ internal fun EditGameMetadataDialog(
     var screenshotPaths by remember(game.id) { mutableStateOf(game.screenshotPaths) }
     var videoUrl by remember(game.id) { mutableStateOf(game.videoUrl) }
     var videoPath by remember(game.id) { mutableStateOf(game.videoPath) }
+    var customEmulatorPackage by remember(game.id) { mutableStateOf(game.customEmulatorPackage) }
+    var customEmulatorCore by remember(game.id) { mutableStateOf(game.customEmulatorCore) }
+    var activeEditTab by remember(game.id) { mutableStateOf(0) }
+    var showEmuAppPicker by remember { mutableStateOf(false) }
+    var emuAppQuery by remember { mutableStateOf("") }
+    var showEmuCorePicker by remember { mutableStateOf(false) }
+    var emuCoreQuery by remember { mutableStateOf("") }
+    var installedApps by remember { mutableStateOf(cachedInstalledApps ?: emptyList()) }
+    LaunchedEffect(Unit) {
+        if (cachedInstalledApps == null) {
+            val loaded = withContext(Dispatchers.IO) { queryInstalledLauncherApps(context) }
+            cachedInstalledApps = loaded
+            installedApps = loaded
+        }
+    }
     val hasChanges = title != game.title ||
         releaseYear != game.releaseYear ||
         genre != game.genre ||
@@ -1718,7 +1736,9 @@ internal fun EditGameMetadataDialog(
         logoCrop != game.logoCrop ||
         screenshotPaths != game.screenshotPaths ||
         videoUrl != game.videoUrl ||
-        videoPath != game.videoPath
+        videoPath != game.videoPath ||
+        customEmulatorPackage != game.customEmulatorPackage ||
+        customEmulatorCore != game.customEmulatorCore
     var googleTarget by remember { mutableStateOf<EditMediaGoogleTarget?>(null) }
     var activeMediaSubPage by remember { mutableStateOf<EditMediaSubPage?>(null) }
     var pendingDelete by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
@@ -1844,7 +1864,9 @@ internal fun EditGameMetadataDialog(
             logoCrop,
             screenshotPaths,
             videoUrl,
-            videoPath
+            videoPath,
+            customEmulatorPackage,
+            customEmulatorCore
         )
     }
     val requestMetaClose = {
@@ -1918,6 +1940,33 @@ internal fun EditGameMetadataDialog(
                     )
                     if (isLandscape) {
                         actionButtons()
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(0 to s.tabMetadata, 1 to s.tabEmulator).forEach { (tabIdx, tabLbl) ->
+                        val selected = activeEditTab == tabIdx
+                        OutlinedButton(
+                            onClick = { activeEditTab = tabIdx },
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (selected) EasyAccent.copy(alpha = 0.16f) else Color.Transparent
+                            ),
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) EasyAccent else EasyTextSecondary.copy(alpha = 0.35f)
+                            ),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Text(
+                                tabLbl,
+                                color = if (selected) EasyAccent else EasyTextPrimary,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 13.sp
+                            )
+                        }
                     }
                 }
                 val mediaSection: @Composable () -> Unit = {
@@ -2130,7 +2179,141 @@ internal fun EditGameMetadataDialog(
                 )
                 }
 
-                if (isLandscape) {
+                if (activeEditTab == 1) {
+                    val hasOverride = customEmulatorPackage.isNotBlank() || customEmulatorCore.isNotBlank()
+                    val effPkg = when {
+                        customEmulatorPackage.isNotBlank() -> customEmulatorPackage
+                        customEmulatorCore.isNotBlank() -> "com.retroarch.aarch64"
+                        else -> platform?.emulatorPackage?.ifBlank { "com.retroarch.aarch64" } ?: ""
+                    }
+                    val useRaCore = effPkg.startsWith("com.retroarch") &&
+                        (customEmulatorPackage.startsWith("com.retroarch") || customEmulatorCore.isNotBlank())
+                    val effCore = customEmulatorCore.ifBlank {
+                        if (useRaCore && platform != null) KnownEmulators.recommendedRetroArchCore(platform) else ""
+                    }
+                    val matchedApp = installedApps.firstOrNull { it.packageName == customEmulatorPackage }
+                    val emuLabel = matchedApp?.label
+                        ?: KnownEmulators.presets.firstOrNull { it.packageName == customEmulatorPackage }?.name
+                        ?: customEmulatorPackage
+                    val matchedCore = KnownEmulators.retroArchCores.firstOrNull { it.coreFile == effCore }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        EasyInfoBanner(text = s.gameEmuOverrideHint)
+
+                        if (hasOverride) {
+                            OutlinedButton(
+                                onClick = {
+                                    customEmulatorPackage = ""
+                                    customEmulatorCore = ""
+                                },
+                                border = BorderStroke(1.dp, EasyAccent.copy(alpha = 0.7f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(s.usePlatformDefaultEmu, color = EasyAccent, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                s.emulatorInstalledAppLabel,
+                                color = if (useRaCore) EasyTextSecondary.copy(alpha = 0.5f) else EasyTextSecondary,
+                                fontSize = 12.sp
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    emuAppQuery = ""
+                                    showEmuAppPicker = true
+                                },
+                                enabled = !useRaCore,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (useRaCore) EasyTextSecondary.copy(alpha = 0.15f) else EasyTextSecondary.copy(alpha = 0.45f)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                if (!useRaCore && matchedApp?.icon != null) {
+                                    Image(bitmap = matchedApp.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Text(
+                                    text = when {
+                                        useRaCore -> s.emulatorDisabledRetroArch
+                                        emuLabel.isNotBlank() -> emuLabel
+                                        else -> s.usePlatformDefaultEmu
+                                    },
+                                    color = when {
+                                        useRaCore -> EasyTextSecondary.copy(alpha = 0.5f)
+                                        emuLabel.isNotBlank() -> EasyTextPrimary
+                                        else -> EasyTextSecondary
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = EasyTextSecondary)
+                            }
+                        }
+
+                        val toggleRa: (Boolean) -> Unit = { checked ->
+                            if (checked) {
+                                customEmulatorPackage = "com.retroarch.aarch64"
+                                if (customEmulatorCore.isBlank() && platform != null) {
+                                    customEmulatorCore = KnownEmulators.recommendedRetroArchCore(platform)
+                                }
+                            } else {
+                                if (customEmulatorPackage.startsWith("com.retroarch")) {
+                                    customEmulatorPackage = ""
+                                }
+                                customEmulatorCore = ""
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { toggleRa(!useRaCore) }
+                                .padding(vertical = 2.dp)
+                        ) {
+                            Checkbox(checked = useRaCore, onCheckedChange = toggleRa)
+                            Spacer(Modifier.width(6.dp))
+                            Text(s.useRetroArchWithCore, color = EasyTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                emuCoreQuery = ""
+                                showEmuCorePicker = true
+                            },
+                            enabled = useRaCore,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = when {
+                                    !useRaCore -> s.checkAboveForCore
+                                    matchedCore != null -> matchedCore.label
+                                    effCore.isNotBlank() -> effCore
+                                    else -> s.chooseRetroArchCore
+                                },
+                                color = when {
+                                    !useRaCore -> EasyTextSecondary.copy(alpha = 0.5f)
+                                    effCore.isNotBlank() -> EasyTextPrimary
+                                    else -> EasyTextSecondary
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = EasyTextSecondary)
+                        }
+                    }
+                } else if (isLandscape) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2179,6 +2362,155 @@ internal fun EditGameMetadataDialog(
             }
         }
     }
+    }
+
+    if (showEmuAppPicker) {
+        val filteredApps = remember(installedApps, emuAppQuery) {
+            val q = emuAppQuery.trim()
+            if (q.isEmpty()) installedApps
+            else installedApps.filter {
+                it.label.contains(q, ignoreCase = true) || it.packageName.contains(q, ignoreCase = true)
+            }
+        }
+        Dialog(
+            onDismissRequest = { showEmuAppPicker = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            HideDialogStatusBar()
+            Surface(shape = RectangleShape, color = EasySurface, modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 16.dp, vertical = if (isLandscape) 8.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(s.chooseEmulatorLabel, color = EasyTextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { showEmuAppPicker = false }) { Text(s.close, color = EasyTextSecondary) }
+                    }
+                    OutlinedTextField(
+                        value = emuAppQuery,
+                        onValueChange = { emuAppQuery = it },
+                        label = { Text(s.searchHint) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(if (isLandscape) 3 else 1),
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(filteredApps, key = { it.packageName }) { appInfo ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(EasySurfaceVariant)
+                                    .clickable {
+                                        customEmulatorPackage = appInfo.packageName
+                                        if (appInfo.packageName.startsWith("com.retroarch")) {
+                                            if (customEmulatorCore.isBlank() && platform != null) {
+                                                customEmulatorCore = KnownEmulators.recommendedRetroArchCore(platform)
+                                            }
+                                        } else {
+                                            customEmulatorCore = ""
+                                        }
+                                        showEmuAppPicker = false
+                                    }
+                                    .padding(if (isLandscape) 8.dp else 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (appInfo.icon != null) {
+                                    Image(bitmap = appInfo.icon, contentDescription = appInfo.label, modifier = Modifier.size(32.dp))
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(appInfo.label, color = EasyTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(appInfo.packageName, color = EasyTextSecondary, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showEmuCorePicker) {
+        val baseCores = remember(platform?.shortCode) {
+            KnownEmulators.coresForPlatform(platform?.shortCode.orEmpty(), isCustom = true)
+        }
+        val filteredCores = remember(emuCoreQuery, baseCores) {
+            val q = emuCoreQuery.trim()
+            if (q.isEmpty()) baseCores
+            else baseCores.filter {
+                it.label.contains(q, ignoreCase = true) ||
+                    it.coreFile.contains(q, ignoreCase = true) ||
+                    it.systems.contains(q, ignoreCase = true)
+            }
+        }
+        Dialog(
+            onDismissRequest = { showEmuCorePicker = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            HideDialogStatusBar()
+            Surface(shape = RectangleShape, color = EasySurface, modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 16.dp, vertical = if (isLandscape) 8.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(s.chooseRetroArchCore, color = EasyTextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { showEmuCorePicker = false }) { Text(s.close, color = EasyTextSecondary) }
+                    }
+                    OutlinedTextField(
+                        value = emuCoreQuery,
+                        onValueChange = { emuCoreQuery = it },
+                        label = { Text(s.searchCoreHint) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(if (isLandscape) 2 else 1),
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(filteredCores, key = { it.coreFile }) { core ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(EasySurfaceVariant)
+                                    .clickable {
+                                        if (!customEmulatorPackage.startsWith("com.retroarch")) {
+                                            customEmulatorPackage = "com.retroarch.aarch64"
+                                        }
+                                        customEmulatorCore = core.coreFile
+                                        showEmuCorePicker = false
+                                    }
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(core.label, color = EasyTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    Text("${core.coreFile} • ${core.systems}", color = EasyTextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     activeMediaSubPage?.let { subPage ->

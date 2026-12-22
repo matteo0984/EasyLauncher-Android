@@ -277,7 +277,8 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                     if (keys.hasRetroAchievements()) {
                         val playedGame = repo.state.value.games.firstOrNull { it.id == session.first }
                         val playedPlat = playedGame?.let { pg -> repo.state.value.platforms.firstOrNull { it.id == pg.platformId } }
-                        if (playedGame != null && playedPlat?.shortCode != "AND") {
+                        val isRaCompat = playedGame != null && ((playedGame.raGameId ?: 0) > 0 || playedGame.raAchievementsTotal > 0)
+                        if (playedGame != null && playedPlat?.shortCode != "AND" && isRaCompat) {
                             scope.launch {
                                 val res = com.easylauncher.android.data.RetroAchievementsClient.fetchGameProgress(
                                     context = context,
@@ -882,12 +883,14 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
     }
 
     editMetadataTarget?.let { game ->
-        val platName = lib.platforms.firstOrNull { it.id == game.platformId }?.name.orEmpty()
+        val platObj = lib.platforms.firstOrNull { it.id == game.platformId }
+        val platName = platObj?.name.orEmpty()
         EditGameMetadataDialog(
             game = game,
             platformName = platName,
+            platform = platObj,
             onDismiss = { editMetadataTarget = null },
-            onSave = { title, year, genre, dev, pub, players, rating, desc, coverPath, logoPath, logoCrop, ssPaths, vidUrl, vidPath ->
+            onSave = { title, year, genre, dev, pub, players, rating, desc, coverPath, logoPath, logoCrop, ssPaths, vidUrl, vidPath, customEmuPkg, customEmuCore ->
                 repo.updateGameMetadata(
                     gameId = game.id,
                     title = title,
@@ -903,7 +906,9 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                     logoCrop = logoCrop,
                     screenshotPaths = ssPaths,
                     videoUrl = vidUrl,
-                    videoPath = vidPath
+                    videoPath = vidPath,
+                    customEmulatorPackage = customEmuPkg,
+                    customEmulatorCore = customEmuCore
                 )
                 editMetadataTarget = null
                 scope.launch {
@@ -1142,6 +1147,11 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
     if (showRaSettingsDialog) {
         RetroAchievementsSettingsDialog(
             initial = lib.apiKeys,
+            platforms = lib.platforms,
+            games = lib.games,
+            onApplyScanResults = { updates ->
+                repo.updateGamesRetroAchievementsBatch(updates)
+            },
             onDismiss = { showRaSettingsDialog = false },
             onSave = { raUser, raKey ->
                 repo.saveApiKeys(lib.apiKeys.copy(raUsername = raUser, raApiKey = raKey))

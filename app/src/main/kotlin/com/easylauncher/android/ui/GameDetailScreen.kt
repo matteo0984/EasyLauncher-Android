@@ -510,10 +510,12 @@ internal fun GameDetailScreen(
                     }
                 }
                 if (platform?.shortCode != "AND") {
+                    val raCompatible = (game.raGameId ?: 0) > 0 || game.raAchievementsTotal > 0
+                    if (raCompatible) {
                     val raTotal = raProgress?.total ?: game.raAchievementsTotal
                     val raUnlocked = raProgress?.unlocked ?: game.raAchievementsUnlocked
                     val raPct = if (raTotal > 0) ((raUnlocked * 100.0 / raTotal).toInt().coerceIn(0, 100)) else 0
-                    val raText = if (raTotal > 0) s.raProgressFmt(raUnlocked, raTotal, raPct) else "-"
+                    val raText = if (raTotal > 0) "🏆 ${s.raProgressFmt(raUnlocked, raTotal, raPct)}" else "-"
                     Spacer(Modifier.height(4.dp))
                     Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
                     Spacer(Modifier.height(2.dp))
@@ -559,19 +561,20 @@ internal fun GameDetailScreen(
                                         raProgress = res
                                         onUpdateRetroAchievements(res.raGameId, res.total, res.unlocked)
                                     } else {
+                                        onUpdateRetroAchievements(0, 0, 0)
                                         raErrorMsg = s.raNotFound
                                     }
                                 }
                             },
                             enabled = !isSyncingRa,
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, EasyAccent.copy(alpha = 0.65f)),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                             modifier = Modifier.height(28.dp)
                         ) {
                             Text(
                                 if (isSyncingRa) s.raSyncing else s.raSyncBtn,
-                                color = EasyAccent,
+                                color = EasyTextPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -601,6 +604,7 @@ internal fun GameDetailScreen(
                                             onUpdateRetroAchievements(res.raGameId, res.total, res.unlocked)
                                             showRaDialog = true
                                         } else {
+                                            onUpdateRetroAchievements(0, 0, 0)
                                             raErrorMsg = s.raNotFound
                                         }
                                     }
@@ -625,6 +629,7 @@ internal fun GameDetailScreen(
                     }
                     if (raErrorMsg != null) {
                         Text(raErrorMsg!!, color = Color(0xFFEF5350), fontSize = 11.sp)
+                    }
                     }
                 }
             }

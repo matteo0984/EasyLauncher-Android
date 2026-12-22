@@ -221,7 +221,9 @@ data class GameItem(
     val players: String = "",
     val rating: Double = 0.0,
     val logoPath: String = "",
-    val logoCrop: Boolean = false
+    val logoCrop: Boolean = false,
+    val customEmulatorPackage: String = "",
+    val customEmulatorCore: String = ""
 ) {
     val isFavorite: Boolean get() = favoriteFolderIds.isNotEmpty()
 }
