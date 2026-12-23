@@ -4,7 +4,7 @@
   <p><strong>Open Source Retro Game &amp; Emulator Frontend for Android (Kotlin / Jetpack Compose)</strong></p>
   <p>
     <a href="https://github.com/matteo0984/EasyLauncher-Android/releases/latest">
-      <img src="https://img.shields.io/badge/Download-v1.0%20APK-3ddc84?style=for-the-badge&logo=android" alt="Download v1.0 APK" />
+      <img src="https://img.shields.io/badge/Download-v2.0%20APK-3ddc84?style=for-the-badge&logo=android" alt="Download v2.0 APK" />
     </a>
     <img src="https://img.shields.io/badge/License-MIT%20Open%20Source-3fb950?style=for-the-badge" alt="MIT License" />
     <img src="https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%2B)-3ddc84?style=for-the-badge&logo=android" alt="Android" />
@@ -23,27 +23,28 @@
 
 ## What is EasyLauncher Android?
 
-**EasyLauncher Android** is the Android companion/port of **[EasyLauncher](https://github.com/matteo0984/EasyLauncher)**, built natively in **Kotlin** and **Jetpack Compose** (Material 3).  
-It lets you organize your retro ROM library by platform, scrape covers and game metadata, manage favorites, and launch your games directly through installed Android emulators.
+**EasyLauncher Android** is the mobile &amp; handheld companion to **[EasyLauncher for Windows](https://github.com/matteo0984/EasyLauncher)**, built natively in **Kotlin** and **Jetpack Compose** (Material 3).  
+Think of **EasyLauncher Windows as your central hub**: you organize, scrape, translate, and customize your entire ROM library once on PC, then **selectively export** only the platforms or individual games you want into a ZIP and import them here — **with zero need to re-configure or re-scrape individual games on Android**.
 
 <div align="center">
-  <img src="docs/screenshots/android_platforms.png" alt="Platforms View" width="31%" />
-  <img src="docs/screenshots/android_games.png" alt="Game Covers Grid" width="31%" />
-  <img src="docs/screenshots/android_detail.png" alt="Game Details" width="31%" />
+  <img src="docs/screenshots/android_platforms.png" alt="Platforms View" width="24%" />
+  <img src="docs/screenshots/android_games.png" alt="Game Covers Grid" width="24%" />
+  <img src="docs/screenshots/android_detail.png" alt="Game Details" width="24%" />
+  <img src="docs/screenshots/android_import.png" alt="Import from EasyLauncher Windows" width="24%" />
 </div>
 
 ## Key Features
 
-- **Native Jetpack Compose UI:** Modern Material 3 interface designed for phones, tablets, and Android handhelds.
-- **Platform & ROM Library Management:** Scan ROM folders via Android Storage Access Framework (SAF), organize platforms with built-in console icons, and manage favorite folders.
-- **Metadata & Cover Scraping:** Fetch game titles, covers, descriptions, genres, release years, developers, and publishers with built-in description translation.
-- **Direct Emulator Launching:** Launch ROMs directly into external Android emulators.
-- **Multi-Language Support:** Built-in localization via `AppStrings.kt`.
+- **Seamless Windows Hub → Android Import:** Import selective ZIP backups exported from EasyLauncher Windows. New platforms are placed cleanly in `/EasyLauncherAndroid/<Platform>/` in shared internal storage, while existing platforms automatically integrate new ROMs into their configured folder without duplicates — keeping all covers, logos, screenshots, videos, descriptions, favorites, and stats intact.
+- **Dynamic Grid (`L1 / R1`) &amp; Controller Navigation:** Resize the game grid on the fly with `L1 / R1` or the stepped slider and navigate smoothly with gamepad, touch, or keyboard.
+- **Platform &amp; ROM Library Management:** Scan ROM folders via Android Storage Access Framework (SAF), organize platforms with built-in console icons, and manage favorite folders.
+- **Built-in Scraping &amp; RetroAchievements:** Download covers, logos, screenshots, videos, and metadata directly on Android when needed, with description translation and RetroAchievements trophy sync.
+- **Direct Emulator Launching &amp; 5 Languages:** Launch ROMs directly into external Android emulators with support for **English / Italiano / Français / Español / Deutsch**.
 
 ## Download Pre-Built App (APK)
 
 1. Go to the **[Releases](https://github.com/matteo0984/EasyLauncher-Android/releases)** page.
-2. Download **`EasyLauncher.apk`** on your Android device.
+2. Download **`EasyLauncher-release.apk`** on your Android device.
 3. Open the APK file to install (enable *"Install from unknown sources"* if prompted).
 
 ## Build from Source
