@@ -305,6 +305,7 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
     var showScanPlatformsDialog by remember { mutableStateOf(false) }
     var showControllerSettingsDialog by remember { mutableStateOf(false) }
     var showRaSettingsDialog by remember { mutableStateOf(false) }
+    var showImportWindowsDialog by remember { mutableStateOf(false) }
     var showHiddenGamesDialog by remember { mutableStateOf(false) }
     var showRandomGameDialog by remember { mutableStateOf(false) }
     var showAppDrawerDialog by remember { mutableStateOf(false) }
@@ -1140,6 +1141,13 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                     delay(90)
                     showSettingsDialog = false
                 }
+            },
+            onOpenImportWindows = {
+                showImportWindowsDialog = true
+                scope.launch {
+                    delay(90)
+                    showSettingsDialog = false
+                }
             }
         )
     }
@@ -1157,6 +1165,13 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                 repo.saveApiKeys(lib.apiKeys.copy(raUsername = raUser, raApiKey = raKey))
                 showRaSettingsDialog = false
             }
+        )
+    }
+
+    if (showImportWindowsDialog) {
+        ImportFromWindowsDialog(
+            repo = repo,
+            onDismiss = { showImportWindowsDialog = false }
         )
     }
 

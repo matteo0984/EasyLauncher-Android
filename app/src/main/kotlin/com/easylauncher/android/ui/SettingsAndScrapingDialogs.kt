@@ -223,7 +223,8 @@ internal fun SettingsDialog(
     onOpenAndroidSettings: () -> Unit,
     onOpenHiddenGames: () -> Unit = {},
     onOpenControllerSettings: () -> Unit = {},
-    onOpenRetroAchievements: () -> Unit = {}
+    onOpenRetroAchievements: () -> Unit = {},
+    onOpenImportWindows: () -> Unit = {}
 ) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
@@ -239,7 +240,8 @@ internal fun SettingsDialog(
         title: String,
         subtitle: String,
         onClick: () -> Unit,
-        modifier: Modifier = Modifier
+        modifier: Modifier = Modifier,
+        customIcon: (@Composable () -> Unit)? = null
     ) {
         val s = LocalAppStrings.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -261,7 +263,11 @@ internal fun SettingsDialog(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = EasyAccent)
+            if (customIcon != null) {
+                customIcon()
+            } else {
+                Icon(icon, contentDescription = null, tint = EasyAccent)
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     title,
@@ -494,6 +500,14 @@ internal fun SettingsDialog(
                             subtitle = s.raSettingsSub,
                             onClick = onOpenRetroAchievements,
                             modifier = Modifier.fillMaxWidth()
+                        )
+                        settingsOptionCard(
+                            icon = Icons.Default.FolderOpen,
+                            title = s.desktopImport.title,
+                            subtitle = s.desktopImport.sub,
+                            onClick = onOpenImportWindows,
+                            modifier = Modifier.fillMaxWidth(),
+                            customIcon = { WindowsToAndroidIcon() }
                         )
                         settingsOptionCard(
                             icon = Icons.Default.Visibility,
@@ -2851,6 +2865,441 @@ internal fun RetroAchievementsSettingsDialog(
                     onClick = requestRaClose
                 )
             }
+        }
+    )
+}
+
+@Composable
+private fun WindowsToAndroidIcon(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(width = 44.dp, height = 22.dp)) {
+        val sx = size.width / 44f
+        val sy = size.height / 20f
+        val green = Color(0xFF3DDC84)
+        val winBlue = Color(0xFF00A4EF)
+        val monitorBg = Color(0xFF1E293B)
+        val monitorBorder = Color(0xFF94A3B8)
+        val dark = Color(0xFF111622)
+        val accent = Color(0xFFF58A1F)
+
+        // Robottino Android verde a sinistra
+        drawArc(
+            color = green,
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = true,
+            topLeft = Offset(3.2f * sx, 2.4f * sy),
+            size = androidx.compose.ui.geometry.Size(10.8f * sx, 10.8f * sy)
+        )
+        drawLine(
+            color = green,
+            start = Offset(5.4f * sx, 3.2f * sy),
+            end = Offset(6.7f * sx, 5.4f * sy),
+            strokeWidth = 1.4f * sx,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round
+        )
+        drawLine(
+            color = green,
+            start = Offset(11.8f * sx, 3.2f * sy),
+            end = Offset(10.5f * sx, 5.4f * sy),
+            strokeWidth = 1.4f * sx,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round
+        )
+        drawCircle(color = dark, radius = 0.85f * sx, center = Offset(6.5f * sx, 6.2f * sy))
+        drawCircle(color = dark, radius = 0.85f * sx, center = Offset(10.7f * sx, 6.2f * sy))
+        drawRoundRect(
+            color = green,
+            topLeft = Offset(3.2f * sx, 9.1f * sy),
+            size = androidx.compose.ui.geometry.Size(10.8f * sx, 7.2f * sy),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5f * sx, 1.5f * sy)
+        )
+        drawRoundRect(
+            color = green,
+            topLeft = Offset(0.9f * sx, 9.3f * sy),
+            size = androidx.compose.ui.geometry.Size(1.7f * sx, 5.2f * sy),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(0.85f * sx, 0.85f * sy)
+        )
+        drawRoundRect(
+            color = green,
+            topLeft = Offset(14.6f * sx, 9.3f * sy),
+            size = androidx.compose.ui.geometry.Size(1.7f * sx, 5.2f * sy),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(0.85f * sx, 0.85f * sy)
+        )
+
+        // Freccia al centro che punta verso sinistra (verso il robottino Android)
+        drawLine(
+            color = accent,
+            start = Offset(24.8f * sx, 10f * sy),
+            end = Offset(18.2f * sx, 10f * sy),
+            strokeWidth = 1.8f * sx,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round
+        )
+        drawLine(
+            color = accent,
+            start = Offset(20.6f * sx, 7.2f * sy),
+            end = Offset(17.8f * sx, 10f * sy),
+            strokeWidth = 1.8f * sx,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round
+        )
+        drawLine(
+            color = accent,
+            start = Offset(20.6f * sx, 12.8f * sy),
+            end = Offset(17.8f * sx, 10f * sy),
+            strokeWidth = 1.8f * sx,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round
+        )
+
+        // Schermo PC con simbolo Windows a destra
+        drawRoundRect(
+            color = monitorBg,
+            topLeft = Offset(27f * sx, 2f * sy),
+            size = androidx.compose.ui.geometry.Size(16f * sx, 12f * sy),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.8f * sx, 1.8f * sy)
+        )
+        drawRoundRect(
+            color = monitorBorder,
+            topLeft = Offset(27f * sx, 2f * sy),
+            size = androidx.compose.ui.geometry.Size(16f * sx, 12f * sy),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.8f * sx, 1.8f * sy),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.3f * sx)
+        )
+        drawRect(
+            color = monitorBorder,
+            topLeft = Offset(33f * sx, 14.2f * sy),
+            size = androidx.compose.ui.geometry.Size(4f * sx, 2.2f * sy)
+        )
+        drawRoundRect(
+            color = monitorBorder,
+            topLeft = Offset(30.8f * sx, 16.5f * sy),
+            size = androidx.compose.ui.geometry.Size(8.4f * sx, 1.5f * sy),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(0.7f * sx, 0.7f * sy)
+        )
+        drawRect(color = winBlue, topLeft = Offset(31.3f * sx, 4.5f * sy), size = androidx.compose.ui.geometry.Size(3.3f * sx, 3.1f * sy))
+        drawRect(color = winBlue, topLeft = Offset(35.4f * sx, 4.5f * sy), size = androidx.compose.ui.geometry.Size(3.3f * sx, 3.1f * sy))
+        drawRect(color = winBlue, topLeft = Offset(31.3f * sx, 8.4f * sy), size = androidx.compose.ui.geometry.Size(3.3f * sx, 3.1f * sy))
+        drawRect(color = winBlue, topLeft = Offset(35.4f * sx, 8.4f * sy), size = androidx.compose.ui.geometry.Size(3.3f * sx, 3.1f * sy))
+    }
+}
+
+@Composable
+internal fun ImportFromWindowsDialog(
+    repo: LauncherRepository,
+    onDismiss: () -> Unit
+) {
+    val s = LocalAppStrings.current
+    val imp = s.desktopImport
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var isWorking by remember { mutableStateOf(false) }
+    var progressDone by remember { mutableStateOf(0) }
+    var progressTotal by remember { mutableStateOf(0) }
+    var statusText by remember { mutableStateOf<String?>(null) }
+    var pendingConflict by remember {
+        mutableStateOf<Pair<android.net.Uri, com.easylauncher.android.data.AndroidImportPreview>?>(null)
+    }
+    var pendingDeleteZip by remember {
+        mutableStateOf<Pair<android.net.Uri, com.easylauncher.android.data.AndroidImportResult>?>(null)
+    }
+
+    fun startExtraction(uri: android.net.Uri, preview: com.easylauncher.android.data.AndroidImportPreview, overwrite: Boolean) {
+        isWorking = true
+        progressDone = 0
+        progressTotal = preview.totalEntries.coerceAtLeast(1)
+        statusText = imp.importingFmt(0, progressTotal, "")
+        scope.launch {
+            val res = com.easylauncher.android.data.AndroidImportHelper.extractAndMerge(
+                context = context,
+                zipUri = uri,
+                overwrite = overwrite,
+                repo = repo,
+                onProgress = { d, tot, nm ->
+                    progressDone = d
+                    progressTotal = tot
+                    statusText = imp.importingFmt(d, tot, nm)
+                },
+                totalHint = preview.totalEntries
+            )
+            isWorking = false
+            pendingDeleteZip = uri to res
+        }
+    }
+
+    var pendingStorageZip by remember {
+        mutableStateOf<Pair<android.net.Uri, com.easylauncher.android.data.AndroidImportPreview>?>(null)
+    }
+
+    fun proceedAfterStorageCheck(
+        uri: android.net.Uri,
+        preview: com.easylauncher.android.data.AndroidImportPreview
+    ) {
+        if (preview.existingConflicts > 0) {
+            isWorking = false
+            pendingConflict = uri to preview
+        } else {
+            startExtraction(uri, preview, overwrite = true)
+        }
+    }
+
+    val storagePermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        val pending = pendingStorageZip
+        pendingStorageZip = null
+        if (pending != null) {
+            proceedAfterStorageCheck(pending.first, pending.second)
+        }
+    }
+    val allFilesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        val pending = pendingStorageZip
+        pendingStorageZip = null
+        if (pending != null) {
+            proceedAfterStorageCheck(pending.first, pending.second)
+        }
+    }
+
+    val zipPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        isWorking = true
+        statusText = imp.importingFmt(0, 1, "manifest.json")
+        scope.launch {
+            val preview = com.easylauncher.android.data.AndroidImportHelper.inspectZip(context, uri)
+            if (preview == null) {
+                isWorking = false
+                statusText = imp.invalidZip
+                return@launch
+            }
+            val currentPlats = repo.state.value.platforms
+            val needsNewPlatDir = preview.platforms.any { pName ->
+                val m = com.easylauncher.android.data.AndroidImportHelper.findMatchingRootPlatform(currentPlats, pName)
+                m == null || m.romTreeUri.isBlank()
+            }
+            if (needsNewPlatDir && !com.easylauncher.android.data.AndroidImportHelper.hasAllFilesAccess(context)) {
+                isWorking = false
+                pendingStorageZip = uri to preview
+            } else {
+                proceedAfterStorageCheck(uri, preview)
+            }
+        }
+    }
+
+    if (pendingStorageZip != null) {
+        val (sUri, sPrev) = pendingStorageZip!!
+        AlertDialog(
+            onDismissRequest = {
+                pendingStorageZip = null
+                proceedAfterStorageCheck(sUri, sPrev)
+            },
+            containerColor = EasySurface,
+            title = { Text(imp.storagePromptTitle, color = EasyTextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text(imp.storagePromptMsg, color = EasyTextSecondary, fontSize = 13.sp) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                            val intent = android.content.Intent(
+                                android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                android.net.Uri.parse("package:${context.packageName}")
+                            )
+                            allFilesLauncher.launch(intent)
+                        } else {
+                            storagePermLauncher.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = EasyAccent, contentColor = EasyBg)
+                ) {
+                    Text(imp.allowBtn, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = {
+                        pendingStorageZip = null
+                        proceedAfterStorageCheck(sUri, sPrev)
+                    }
+                ) {
+                    Text(imp.laterBtn, color = EasyTextPrimary)
+                }
+            }
+        )
+    }
+
+    if (pendingConflict != null) {
+        val (cUri, cPrev) = pendingConflict!!
+        AlertDialog(
+            onDismissRequest = { pendingConflict = null },
+            containerColor = EasySurface,
+            title = { Text(imp.conflictTitle, color = EasyTextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    imp.conflictMsgFmt(cPrev.existingConflicts, cPrev.platforms.joinToString(", ")),
+                    color = EasyTextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            pendingConflict = null
+                            startExtraction(cUri, cPrev, overwrite = true)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = EasyAccent, contentColor = EasyBg)
+                    ) {
+                        Text(imp.overwriteBtn, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            pendingConflict = null
+                            startExtraction(cUri, cPrev, overwrite = false)
+                        }
+                    ) {
+                        Text(imp.skipBtn, color = EasyTextPrimary)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingConflict = null }) {
+                    Text(s.cancel, color = EasyTextSecondary)
+                }
+            }
+        )
+    }
+
+    if (pendingDeleteZip != null) {
+        val (dUri, dRes) = pendingDeleteZip!!
+        AlertDialog(
+            onDismissRequest = {
+                pendingDeleteZip = null
+                onDismiss()
+            },
+            containerColor = EasySurface,
+            title = { Text(imp.doneTitle, color = EasyTextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    imp.doneAskDeleteFmt(dRes.importedGames, dRes.updatedGames, dRes.skippedFiles),
+                    color = EasyTextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            com.easylauncher.android.data.AndroidImportHelper.deleteZipUri(context, dUri)
+                            pendingDeleteZip = null
+                            onDismiss()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = EasyAccent, contentColor = EasyBg)
+                    ) {
+                        Text(imp.deleteZipBtn, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            pendingDeleteZip = null
+                            onDismiss()
+                        }
+                    ) {
+                        Text(imp.keepZipBtn, color = EasyTextPrimary)
+                    }
+                }
+            }
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!isWorking) onDismiss() },
+        containerColor = EasySurface,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                WindowsToAndroidIcon()
+                Text(imp.title, color = EasyTextPrimary, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(EasyAccent.copy(alpha = 0.08f))
+                        .border(1.dp, EasyAccent.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        Icons.Default.Info,
+                        contentDescription = null,
+                        tint = EasyAccent,
+                        modifier = Modifier.size(16.dp).padding(top = 1.dp)
+                    )
+                    Text(
+                        imp.emuHint,
+                        color = EasyTextSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(EasyAccent.copy(alpha = 0.08f))
+                        .border(1.dp, EasyAccent.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Icon(
+                        Icons.Default.Info,
+                        contentDescription = null,
+                        tint = EasyAccent,
+                        modifier = Modifier.size(16.dp).padding(top = 1.dp)
+                    )
+                    Text(
+                        imp.existingPlatHint,
+                        color = EasyTextSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+                Button(
+                    onClick = { zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) },
+                    enabled = !isWorking,
+                    colors = ButtonDefaults.buttonColors(containerColor = EasyAccent, contentColor = EasyBg),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(imp.pickZipBtn, fontWeight = FontWeight.Bold)
+                }
+                if (isWorking && progressTotal > 0) {
+                    LinearProgressIndicator(
+                        progress = { (progressDone.toFloat() / progressTotal.toFloat()).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = EasyAccent,
+                        trackColor = Color.White.copy(alpha = 0.12f),
+                        drawStopIndicator = {}
+                    )
+                }
+                if (statusText != null) {
+                    Text(statusText!!, color = EasyTextSecondary, fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            EasyCloseButton(
+                label = s.close,
+                onClick = { if (!isWorking) onDismiss() }
+            )
         }
     )
 }

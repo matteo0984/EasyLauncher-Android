@@ -977,6 +977,27 @@ class LauncherRepository(private val context: Context? = null) {
     }
 
     private fun collectFilesFromTree(ctx: Context, treeUri: Uri, recursive: Boolean = true): List<DiscoveredRom> {
+        if (treeUri.scheme == "file" && !treeUri.path.isNullOrBlank()) {
+            val rootDir = File(treeUri.path!!)
+            if (!rootDir.isDirectory) return emptyList()
+            val discovered = mutableListOf<DiscoveredRom>()
+            val queue = ArrayDeque<Pair<File, String>>()
+            queue.add(rootDir to "")
+            while (queue.isNotEmpty()) {
+                val (dir, relPath) = queue.removeFirst()
+                dir.listFiles()?.forEach { child ->
+                    if (child.isDirectory) {
+                        if (recursive) {
+                            val nextRel = if (relPath.isEmpty()) child.name else "$relPath/${child.name}"
+                            queue.add(child to nextRel)
+                        }
+                    } else if (child.isFile) {
+                        discovered += DiscoveredRom(child.name, Uri.fromFile(child), relPath)
+                    }
+                }
+            }
+            return discovered
+        }
         val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
         val queue = ArrayDeque<Pair<String, String>>()
         queue.add(rootDocId to "")
@@ -1170,6 +1191,248 @@ class LauncherRepository(private val context: Context? = null) {
         }
     }
 
+    fun importDesktopExport(
+        easyRoot: File,
+        metadataByPlatDir: Map<String, String>,
+        overwrite: Boolean,
+        romUrisByPlatRel: Map<Pair<String, String>, String> = emptyMap(),
+        defaultRomDirByPlatRel: Map<String, File> = emptyMap()
+    ): Triple<Int, Int, Int> {
+        var platsAdded = 0
+        var gamesAdded = 0
+        var gamesUpdated = 0
+
+        updateAndPersist { cur ->
+            val platforms = cur.platforms.toMutableList()
+            val games = cur.games.toMutableList()
+            val favFolders = cur.favoriteFolders.toMutableList()
+            var nextPlatId = (platforms.maxOfOrNull { it.id } ?: 0L) + 1L
+            var nextGameId = (games.maxOfOrNull { it.id } ?: 0L) + 1L
+            var nextFavId = (favFolders.maxOfOrNull { it.id } ?: 0L) + 1L
+
+            fun ensureFavFolder(name: String, colorHexStr: String): Long {
+                val existing = favFolders.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                if (existing != null) return existing.id
+                val parsedColor = runCatching {
+                    android.graphics.Color.parseColor(colorHexStr).toLong() and 0xFFFFFFFFL
+                }.getOrDefault(0xFFF58A1FL)
+                val nf = FavoriteFolderItem(id = nextFavId++, name = name, colorHex = parsedColor)
+                favFolders += nf
+                return nf.id
+            }
+
+            for ((platDirRel, rawJson) in metadataByPlatDir) {
+                val rootObj = runCatching { org.json.JSONObject(rawJson) }.getOrNull() ?: continue
+                val platObj = rootObj.optJSONObject("platform")
+                val platName = platObj?.optString("name", "")?.takeIf { it.isNotBlank() } ?: platDirRel
+                val platDir = File(easyRoot, platDirRel)
+
+                val preset = PlatformPresets.all.firstOrNull {
+                    it.name.equals(platName, ignoreCase = true) ||
+                        platName.contains(it.name, ignoreCase = true) ||
+                        it.name.contains(platName, ignoreCase = true)
+                }
+                var rootPlat = platforms.firstOrNull {
+                    it.parentId == null && (
+                        it.name.equals(platName, ignoreCase = true) ||
+                            (preset != null && it.shortCode.equals(preset.shortCode, ignoreCase = true))
+                        )
+                }
+                if (rootPlat == null) {
+                    val defaultRomDir = defaultRomDirByPlatRel[platDirRel] ?: File(platDir, "roms")
+                    rootPlat = PlatformItem(
+                        id = nextPlatId++,
+                        name = platName,
+                        parentId = null,
+                        badgeColorHex = preset?.badgeColorHex ?: 0xFF3A455E,
+                        shortCode = preset?.shortCode ?: platName.take(3).uppercase(),
+                        iconAsset = preset?.iconAsset ?: "",
+                        romExtensions = preset?.romExtensions ?: emptyList(),
+                        romTreeUri = Uri.fromFile(defaultRomDir).toString(),
+                        romFolderLabel = "EasyLauncherAndroid/$platName",
+                        emulatorPackage = "",
+                        sortOrder = platObj?.optInt("sort_order", platforms.size) ?: platforms.size
+                    )
+                    platforms += rootPlat
+                    platsAdded += 1
+                } else if (rootPlat.romTreeUri.isBlank() && defaultRomDirByPlatRel.containsKey(platDirRel)) {
+                    val defaultRomDir = defaultRomDirByPlatRel.getValue(platDirRel)
+                    val idx = platforms.indexOfFirst { it.id == rootPlat.id }
+                    if (idx >= 0) {
+                        rootPlat = rootPlat.copy(
+                            romTreeUri = Uri.fromFile(defaultRomDir).toString(),
+                            romFolderLabel = "EasyLauncherAndroid/$platName"
+                        )
+                        platforms[idx] = rootPlat
+                    }
+                }
+
+                fun ensureSubfolder(subRel: String): Long {
+                    if (subRel.isBlank()) return rootPlat.id
+                    var parentId = rootPlat.id
+                    for (part in subRel.split('/').filter { it.isNotBlank() }) {
+                        val existing = platforms.firstOrNull {
+                            it.parentId == parentId && it.name.equals(part, ignoreCase = true)
+                        }
+                        if (existing != null) {
+                            parentId = existing.id
+                        } else {
+                            val sub = PlatformItem(
+                                id = nextPlatId++,
+                                name = part,
+                                parentId = parentId,
+                                badgeColorHex = rootPlat.badgeColorHex,
+                                shortCode = rootPlat.shortCode,
+                                iconAsset = rootPlat.iconAsset,
+                                romExtensions = rootPlat.romExtensions,
+                                emulatorPackage = rootPlat.emulatorPackage
+                            )
+                            platforms += sub
+                            parentId = sub.id
+                        }
+                    }
+                    return parentId
+                }
+
+                val gamesArr = rootObj.optJSONArray("games") ?: continue
+                for (i in 0 until gamesArr.length()) {
+                    val gObj = gamesArr.optJSONObject(i) ?: continue
+                    val romRel = gObj.optString("rom_rel", "").trim()
+                    if (romRel.isEmpty()) continue
+                    val mappedUri = romUrisByPlatRel[platDirRel to romRel]
+                    val fallbackRomDir = defaultRomDirByPlatRel[platDirRel] ?: File(platDir, "roms")
+                    val fallbackRomFile = File(fallbackRomDir, romRel.removePrefix("roms/"))
+                    val romUriStr = mappedUri ?: if (fallbackRomFile.exists()) Uri.fromFile(fallbackRomFile).toString() else continue
+                    val importFileName = romRel.substringAfterLast('/')
+
+                    val subRel = gObj.optString("subfolder", "")
+                    val targetPlatId = ensureSubfolder(subRel)
+
+                    fun mediaAbs(relKey: String): String {
+                        val mr = gObj.optString(relKey, "").trim()
+                        if (mr.isEmpty()) return ""
+                        val mf = File(platDir, mr)
+                        return if (mf.isFile) mf.absolutePath else ""
+                    }
+
+                    val coverPath = mediaAbs("cover_rel")
+                    val logoPath = mediaAbs("logo_rel")
+                    val shotMain = mediaAbs("screenshot_rel")
+                    val extraShots = mutableListOf<String>()
+                    if (shotMain.isNotEmpty()) extraShots += shotMain
+                    val esArr = gObj.optJSONArray("extra_screenshots_rel")
+                    if (esArr != null) {
+                        for (j in 0 until esArr.length()) {
+                            val ep = esArr.optString(j, "").trim()
+                            if (ep.isNotEmpty()) {
+                                val ef = File(platDir, ep)
+                                if (ef.isFile && ef.absolutePath !in extraShots) extraShots += ef.absolutePath
+                            }
+                        }
+                    }
+                    val videoPath = mediaAbs("video_rel")
+
+                    val discsOut = mutableListOf<DiscEntry>()
+                    val dArr = gObj.optJSONArray("extra_discs")
+                    if (dArr != null) {
+                        for (j in 0 until dArr.length()) {
+                            val dObj = dArr.optJSONObject(j) ?: continue
+                            val dRel = dObj.optString("rom_rel", "").trim()
+                            if (dRel.isNotEmpty()) {
+                                val dMapped = romUrisByPlatRel[platDirRel to dRel]
+                                val df = File(fallbackRomDir, dRel.removePrefix("roms/"))
+                                val dUriStr = dMapped ?: if (df.isFile) Uri.fromFile(df).toString() else null
+                                if (dUriStr != null) {
+                                    discsOut += DiscEntry(
+                                        label = dObj.optString("label", "Disc ${j + 1}"),
+                                        uri = dUriStr
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val favIds = mutableSetOf<Long>()
+                    val fArr = gObj.optJSONArray("favorite_folders")
+                    if (fArr != null) {
+                        for (j in 0 until fArr.length()) {
+                            val fObj = fArr.optJSONObject(j) ?: continue
+                            val fn = fObj.optString("name", "").trim()
+                            if (fn.isNotEmpty()) {
+                                favIds += ensureFavFolder(fn, fObj.optString("color", "#f58a1f"))
+                            }
+                        }
+                    }
+
+                    val statusStr = gObj.optString("completion_status", "")
+                    val statusEnum = when (statusStr) {
+                        "playing" -> GameStatus.IN_PROGRESS
+                        "completed" -> GameStatus.COMPLETED
+                        "to_play" -> GameStatus.TO_PLAY
+                        else -> GameStatus.NONE
+                    }
+
+                    val newItem = GameItem(
+                        id = nextGameId,
+                        platformId = targetPlatId,
+                        title = gObj.optString("title", importFileName.substringBeforeLast('.')),
+                        releaseYear = gObj.optInt("release_year", 0).let { if (it > 0) it.toString() else "" },
+                        genre = gObj.optString("genre", ""),
+                        developer = gObj.optString("developer", ""),
+                        description = gObj.optString("description", ""),
+                        romUri = romUriStr,
+                        coverPath = coverPath,
+                        favoriteFolderIds = favIds,
+                        playCount = gObj.optInt("play_count", 0),
+                        playTimeSeconds = gObj.optLong("play_time", 0L),
+                        extraDiscs = discsOut,
+                        isHidden = gObj.optBoolean("hidden", false),
+                        raGameId = if (gObj.has("ra_game_id") && !gObj.isNull("ra_game_id")) gObj.optInt("ra_game_id") else null,
+                        raAchievementsTotal = gObj.optInt("ra_achievements_total", 0),
+                        raAchievementsUnlocked = gObj.optInt("ra_achievements_unlocked", 0),
+                        status = statusEnum,
+                        screenshotPaths = extraShots,
+                        videoUrl = gObj.optString("video_url", ""),
+                        videoPath = videoPath,
+                        publisher = gObj.optString("publisher", ""),
+                        players = gObj.optString("players", ""),
+                        rating = gObj.optDouble("rating", 0.0),
+                        logoPath = logoPath,
+                        logoCrop = gObj.optBoolean("logo_crop", false)
+                    )
+
+                    val existingIdx = games.indexOfFirst { existing ->
+                        if (existing.platformId != targetPlatId) return@indexOfFirst false
+                        if (existing.romUri == romUriStr) return@indexOfFirst true
+                        val existingFileName = runCatching {
+                            Uri.parse(existing.romUri).lastPathSegment?.substringAfterLast('/') ?: ""
+                        }.getOrDefault("")
+                        (existingFileName.isNotEmpty() && existingFileName.equals(importFileName, ignoreCase = true)) ||
+                            existing.title.trim().equals(newItem.title.trim(), ignoreCase = true)
+                    }
+                    if (existingIdx >= 0) {
+                        if (overwrite) {
+                            games[existingIdx] = newItem.copy(id = games[existingIdx].id)
+                            gamesUpdated += 1
+                        }
+                    } else {
+                        games += newItem
+                        nextGameId += 1L
+                        gamesAdded += 1
+                    }
+                }
+            }
+
+            cur.copy(
+                platforms = platforms,
+                games = games,
+                favoriteFolders = favFolders
+            )
+        }
+
+        return Triple(platsAdded, gamesAdded, gamesUpdated)
+    }
+
     fun removeAndroidAppLink(gameId: Long) {
         updateAndPersist { cur ->
             cur.copy(games = cur.games.filterNot { it.id == gameId })
@@ -1182,7 +1445,8 @@ class LauncherRepository(private val context: Context? = null) {
         selectedPackages: Set<String>
     ): Int {
         val pm = ctx.packageManager
-        val coversDir = File(ctx.filesDir, "covers").apply { mkdirs() }
+        val platName = _state.value.platforms.firstOrNull { it.id == platformId }?.name ?: "Android"
+        val coversDir = AndroidImportHelper.platformMediaDir(ctx, platName, "covers")
         val resolved = linkedMapOf<String, Pair<String, String>>()
 
         for (pkg in selectedPackages) {

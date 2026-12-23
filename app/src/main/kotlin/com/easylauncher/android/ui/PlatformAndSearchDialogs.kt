@@ -1648,10 +1648,15 @@ private fun copyUriToCoversSubdir(
     context: android.content.Context,
     uri: android.net.Uri,
     subDir: String?,
-    fileName: String
+    fileName: String,
+    platformName: String = ""
 ): String? = runCatching {
-    val baseDir = java.io.File(context.filesDir, "covers").apply { mkdirs() }
-    val targetDir = if (subDir.isNullOrBlank()) baseDir else java.io.File(baseDir, subDir).apply { mkdirs() }
+    val targetDir = if (platformName.isNotBlank()) {
+        com.easylauncher.android.data.AndroidImportHelper.platformMediaDir(context, platformName, subDir)
+    } else {
+        val baseDir = java.io.File(context.filesDir, "covers").apply { mkdirs() }
+        if (subDir.isNullOrBlank()) baseDir else java.io.File(baseDir, subDir).apply { mkdirs() }
+    }
     val outFile = java.io.File(targetDir, fileName)
     context.contentResolver.openInputStream(uri)?.use { input ->
         outFile.outputStream().use { output -> input.copyTo(output) }
@@ -1749,7 +1754,7 @@ internal fun EditGameMetadataDialog(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            copyUriToCoversSubdir(context, uri, null, "manual_${game.id}_${System.currentTimeMillis()}.png")?.let {
+            copyUriToCoversSubdir(context, uri, null, "manual_${game.id}_${System.currentTimeMillis()}.png", platformName)?.let {
                 coverPath = it
                 coverStatusMsg = null
             }
@@ -1759,7 +1764,7 @@ internal fun EditGameMetadataDialog(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            copyUriToCoversSubdir(context, uri, "logos", "logo_manual_${game.id}_${System.currentTimeMillis()}.png")?.let {
+            copyUriToCoversSubdir(context, uri, "logos", "logo_manual_${game.id}_${System.currentTimeMillis()}.png", platformName)?.let {
                 logoPath = it
             }
         }
@@ -1768,7 +1773,7 @@ internal fun EditGameMetadataDialog(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            copyUriToCoversSubdir(context, uri, "screenshots", "ss_manual_${game.id}_${System.currentTimeMillis()}.png")?.let {
+            copyUriToCoversSubdir(context, uri, "screenshots", "ss_manual_${game.id}_${System.currentTimeMillis()}.png", platformName)?.let {
                 if (screenshotPaths.size < 3) {
                     screenshotPaths = (screenshotPaths + it).take(3)
                 }
@@ -1779,7 +1784,7 @@ internal fun EditGameMetadataDialog(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            copyUriToCoversSubdir(context, uri, "videos", "vid_manual_${game.id}_${System.currentTimeMillis()}.mp4")?.let {
+            copyUriToCoversSubdir(context, uri, "videos", "vid_manual_${game.id}_${System.currentTimeMillis()}.mp4", platformName)?.let {
                 videoPath = it
             }
         }
@@ -1808,7 +1813,11 @@ internal fun EditGameMetadataDialog(
                     val uri = item.uri
                     if (uri != null && (uri.scheme == "content" || uri.scheme == "file")) {
                         val saved = runCatching {
-                            val coversDir = java.io.File(context.filesDir, "covers").apply { mkdirs() }
+                            val coversDir = if (platformName.isNotBlank()) {
+                                com.easylauncher.android.data.AndroidImportHelper.platformMediaDir(context, platformName, "covers")
+                            } else {
+                                java.io.File(context.filesDir, "covers").apply { mkdirs() }
+                            }
                             val outFile = java.io.File(coversDir, "manual_${game.id}_${System.currentTimeMillis()}.png")
                             context.contentResolver.openInputStream(uri)?.use { input ->
                                 outFile.outputStream().use { output -> input.copyTo(output) }
@@ -1826,7 +1835,7 @@ internal fun EditGameMetadataDialog(
                     if (!urlText.isNullOrBlank() && (urlText.startsWith("http") || urlText.startsWith("data:image/"))) {
                         coverStatusMsg = "Download copertina..."
                         scope.launch(Dispatchers.IO) {
-                            val saved = saveCoverFromUrlOrData(context, game.id, urlText)
+                            val saved = saveCoverFromUrlOrData(context, game.id, urlText, platformName = platformName)
                             withContext(Dispatchers.Main) {
                                 if (saved != null) {
                                     coverPath = saved
@@ -3174,6 +3183,7 @@ internal fun EditGameMetadataDialog(
             gameId = game.id,
             subDir = subDir,
             filePrefix = prefix,
+            platformName = platformName,
             onCoverPicked = { newPath ->
                 when (target) {
                     EditMediaGoogleTarget.COVER -> {
@@ -3200,6 +3210,7 @@ internal fun GoogleCoverSearchDialog(
     gameId: Long,
     subDir: String? = null,
     filePrefix: String = "manual",
+    platformName: String = "",
     onCoverPicked: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -3226,7 +3237,7 @@ internal fun GoogleCoverSearchDialog(
         isDownloading = true
         statusText = s.downloading
         scope.launch(Dispatchers.IO) {
-            val saved = saveCoverFromUrlOrData(context, gameId, url, subDir = subDir, filePrefix = filePrefix)
+            val saved = saveCoverFromUrlOrData(context, gameId, url, subDir = subDir, filePrefix = filePrefix, platformName = platformName)
             withContext(Dispatchers.Main) {
                 isDownloading = false
                 if (saved != null) {

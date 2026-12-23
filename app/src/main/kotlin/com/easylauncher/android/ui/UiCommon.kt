@@ -1326,12 +1326,17 @@ internal fun saveCoverFromUrlOrData(
     gameId: Long,
     rawUrl: String,
     subDir: String? = null,
-    filePrefix: String = "manual"
+    filePrefix: String = "manual",
+    platformName: String = ""
 ): String? {
     val src = rawUrl.trim()
     if (src.isBlank()) return null
-    val baseDir = java.io.File(context.filesDir, "covers").apply { mkdirs() }
-    val coversDir = if (subDir.isNullOrBlank()) baseDir else java.io.File(baseDir, subDir).apply { mkdirs() }
+    val coversDir = if (platformName.isNotBlank()) {
+        com.easylauncher.android.data.AndroidImportHelper.platformMediaDir(context, platformName, subDir)
+    } else {
+        val baseDir = java.io.File(context.filesDir, "covers").apply { mkdirs() }
+        if (subDir.isNullOrBlank()) baseDir else java.io.File(baseDir, subDir).apply { mkdirs() }
+    }
     val outFile = java.io.File(coversDir, "${filePrefix}_${gameId}_${System.currentTimeMillis()}.png")
     return runCatching {
         if (src.startsWith("data:image/", ignoreCase = true)) {

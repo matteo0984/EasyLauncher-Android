@@ -2776,10 +2776,7 @@ object CoverScraper {
         onMetadataSaved: (gameId: Long, metadata: ScrapedMetadata) -> Unit = { _, _ -> },
         onMediaSaved: (gameId: Long, screenshotPaths: List<String>, videoUrl: String, videoPath: String, logoPath: String) -> Unit = { _, _, _, _, _ -> }
     ): Pair<CoverScrapeSummary, Map<Long, String>> {
-        val coversDir = File(context.filesDir, "covers").apply { mkdirs() }
-        val screenshotsDir = File(coversDir, "screenshots").apply { mkdirs() }
-        val videosDir = File(coversDir, "videos").apply { mkdirs() }
-        val logosDir = File(coversDir, "logos").apply { mkdirs() }
+        val legacyCoversDir = File(context.filesDir, "covers")
         val platformMap = platforms.associateBy { it.id }
         val indexCache = ConcurrentHashMap<String, List<String>>()
         val datMetaCache = ConcurrentHashMap<String, RepoDatIndex>()
@@ -3158,6 +3155,10 @@ object CoverScraper {
                     onMetadataSaved(game.id, filteredMeta)
                 }
 
+                val gameCoversDir = AndroidImportHelper.platformMediaDir(context, plat.name, "covers")
+                val gameScreenshotsDir = AndroidImportHelper.platformMediaDir(context, plat.name, "screenshots")
+                val gameVideosDir = AndroidImportHelper.platformMediaDir(context, plat.name, "videos")
+                val gameLogosDir = AndroidImportHelper.platformMediaDir(context, plat.name, "logos")
                 val savedSs = if (needsScreenshots) existingSs.toMutableList() else mutableListOf()
                 var savedVideoUrl = game.videoUrl
                 var savedVideoPath = game.videoPath
@@ -3165,7 +3166,7 @@ object CoverScraper {
                 if (needsLogo) {
                     val lbLogoBytes = tryLibretro(plat, effectiveRawStem, arcadeTitleCandidates, language, indexCache, folderKinds = listOf("Named_Logos"))
                     if (lbLogoBytes != null && lbLogoBytes.size > 200) {
-                        val lf = File(logosDir, "logo_${game.id}.png")
+                        val lf = File(gameLogosDir, "logo_${game.id}.png")
                         runCatching {
                             lf.writeBytes(lbLogoBytes)
                             savedLogoPath = lf.absolutePath
@@ -3177,7 +3178,7 @@ object CoverScraper {
                         if (savedSs.size >= scrapeOptions.maxScreenshots) break
                         val ssBytes = tryLibretro(plat, effectiveRawStem, arcadeTitleCandidates, language, indexCache, folderKinds = listOf(kind))
                         if (ssBytes != null && ssBytes.size > 200) {
-                            val ssFile = File(screenshotsDir, "ss_${game.id}_${savedSs.size}.png")
+                            val ssFile = File(gameScreenshotsDir, "ss_${game.id}_${savedSs.size}.png")
                             runCatching {
                                 ssFile.writeBytes(ssBytes)
                                 savedSs += ssFile.absolutePath
@@ -3200,7 +3201,7 @@ object CoverScraper {
                         if (needsLogo && savedLogoPath.isBlank() && logoUrl.isNotBlank()) {
                             val lBytes = httpGetBytes(logoUrl, timeoutMs = 10_000)
                             if (lBytes != null && lBytes.size > 200) {
-                                val lf = File(logosDir, "logo_${game.id}.png")
+                                val lf = File(gameLogosDir, "logo_${game.id}.png")
                                 runCatching {
                                     lf.writeBytes(lBytes)
                                     savedLogoPath = lf.absolutePath
@@ -3211,7 +3212,7 @@ object CoverScraper {
                             if (savedSs.size >= scrapeOptions.maxScreenshots) break
                             val bytes = httpGetBytes(u, timeoutMs = 10_000)
                             if (bytes != null && bytes.size > 200) {
-                                val ssFile = File(screenshotsDir, "ss_${game.id}_${savedSs.size}.jpg")
+                                val ssFile = File(gameScreenshotsDir, "ss_${game.id}_${savedSs.size}.jpg")
                                 runCatching {
                                     ssFile.writeBytes(bytes)
                                     savedSs += ssFile.absolutePath
@@ -3225,7 +3226,7 @@ object CoverScraper {
                             if (needsVideoFile) {
                                 val vidBytes = httpGetBytes(vidUrl, timeoutMs = 30_000)
                                 if (vidBytes != null && vidBytes.size in 1024..(50 * 1024 * 1024)) {
-                                    val vf = File(videosDir, "vid_${game.id}.mp4")
+                                    val vf = File(gameVideosDir, "vid_${game.id}.mp4")
                                     runCatching {
                                         vf.writeBytes(vidBytes)
                                         savedVideoPath = vf.absolutePath
@@ -3239,7 +3240,7 @@ object CoverScraper {
                     for (q in arcadeTitleCandidates) {
                         val sgLogoBytes = trySteamGrid(apiKeys.steamGridKey, q, "logos/game/%d")
                         if (sgLogoBytes != null) {
-                            val lf = File(logosDir, "logo_${game.id}.png")
+                            val lf = File(gameLogosDir, "logo_${game.id}.png")
                             runCatching {
                                 lf.writeBytes(sgLogoBytes)
                                 savedLogoPath = lf.absolutePath
@@ -3359,12 +3360,14 @@ object CoverScraper {
                         alreadyPresent++
                     }
                 } else if (imgBytes != null && imgBytes.size > 200) {
-                    coversDir.listFiles()?.forEach { old ->
-                        if (old.name == "${game.id}.png" || old.name.startsWith("${game.id}_")) {
-                            old.delete()
+                    for (dir in listOf(gameCoversDir, legacyCoversDir)) {
+                        dir.listFiles()?.forEach { old ->
+                            if (old.name == "${game.id}.png" || old.name.startsWith("${game.id}_")) {
+                                old.delete()
+                            }
                         }
                     }
-                    val outFile = File(coversDir, "${game.id}_${System.currentTimeMillis()}.png")
+                    val outFile = File(gameCoversDir, "${game.id}_${System.currentTimeMillis()}.png")
                     outFile.writeBytes(imgBytes)
                     updatedPaths[game.id] = outFile.absolutePath
                     onCoverSaved(game.id, outFile.absolutePath)

@@ -1734,3 +1734,150 @@ val AppStrings.raApiKeyLabel: String
         this === stringsDe -> "RetroAchievements-Web-API-Schlüssel"
         else -> "RetroAchievements Web API Key"
     }
+
+data class DesktopImportStrings(
+    val title: String,
+    val sub: String,
+    val emuHint: String,
+    val existingPlatHint: String,
+    val pickZipBtn: String,
+    val invalidZip: String,
+    val conflictTitle: String,
+    val conflictMsgFmt: (Int, String) -> String,
+    val overwriteBtn: String,
+    val skipBtn: String,
+    val importingFmt: (Int, Int, String) -> String,
+    val doneTitle: String,
+    val doneAskDeleteFmt: (Int, Int, Int) -> String,
+    val deleteZipBtn: String,
+    val keepZipBtn: String,
+    val grantStorageBtn: String,
+    val storagePromptTitle: String,
+    val storagePromptMsg: String,
+    val allowBtn: String,
+    val laterBtn: String
+)
+
+private val desktopImportEn = DesktopImportStrings(
+    title = "Import from EasyLauncher Windows",
+    sub = "Import platforms, ROMs and metadata from ZIP",
+    emuHint = "If you are importing a new platform, the ROM folder will be created inside /EasyLauncherAndroid/ in Android's shared internal storage. After importing, remember to select your preferred emulator in Edit Platform.",
+    existingPlatHint = "If you are importing ROMs to add to an existing platform, EasyLauncher will place them directly into the folder already configured for that platform.",
+    pickZipBtn = "Select ZIP archive…",
+    invalidZip = "The selected file is not a valid EasyLauncher Android export ZIP.",
+    conflictTitle = "Existing files detected",
+    conflictMsgFmt = { conflicts, plats -> "$conflicts existing files found for: $plats.\n\nDo you want to overwrite existing files or keep them and add only new ones?" },
+    overwriteBtn = "Overwrite",
+    skipBtn = "Keep existing",
+    importingFmt = { d, t, name -> "Importing ($d / $t): $name" },
+    doneTitle = "Import completed",
+    doneAskDeleteFmt = { added, updated, skipped -> "Imported $added new games ($updated updated, $skipped files skipped).\n\nDo you want to delete the source ZIP file to save space?" },
+    deleteZipBtn = "Delete ZIP",
+    keepZipBtn = "Keep ZIP",
+    grantStorageBtn = "Allow /EasyLauncherAndroid folder in internal storage",
+    storagePromptTitle = "Shared storage access",
+    storagePromptMsg = "To save imported ROMs into the /EasyLauncherAndroid folder in shared internal storage (accessible by emulators and PC), allow file access.",
+    allowBtn = "Allow",
+    laterBtn = "Later"
+)
+
+private val desktopImportIt = DesktopImportStrings(
+    title = "Importa da EasyLauncher Windows",
+    sub = "Importa piattaforme, ROM e metadati da file ZIP",
+    emuHint = "Se stai importando una nuova piattaforma, la cartella con le ROM verrà creata in /EasyLauncherAndroid/ nella memoria principale condivisa di Android. Dopo l'importazione, ricordati di selezionare l'emulatore di riferimento in Modifica Piattaforma.",
+    existingPlatHint = "Se stai importando delle ROM per integrare una piattaforma già esistente, EasyLauncher le aggiungerà direttamente nella cartella già configurata per quella piattaforma.",
+    pickZipBtn = "Seleziona archivio ZIP…",
+    invalidZip = "Il file selezionato non è un archivio di esportazione valido di EasyLauncher.",
+    conflictTitle = "File esistenti rilevati",
+    conflictMsgFmt = { conflicts, plats -> "Trovati $conflicts file già presenti per: $plats.\n\nVuoi sovrascrivere i file uguali o mantenerli aggiungendo solo i nuovi?" },
+    overwriteBtn = "Sovrascrivi",
+    skipBtn = "Mantieni esistenti",
+    importingFmt = { d, t, name -> "Importazione ($d / $t): $name" },
+    doneTitle = "Importazione completata",
+    doneAskDeleteFmt = { added, updated, skipped -> "Importati $added nuovi giochi ($updated aggiornati, $skipped file saltati).\n\nVuoi eliminare il file ZIP originale per liberare spazio?" },
+    deleteZipBtn = "Elimina ZIP",
+    keepZipBtn = "Mantieni ZIP",
+    grantStorageBtn = "Consenti cartella /EasyLauncherAndroid nella memoria interna",
+    storagePromptTitle = "Accesso alla memoria condivisa",
+    storagePromptMsg = "Per salvare le ROM importate nella cartella condivisa /EasyLauncherAndroid (visibile da PC ed emulatori), consenti l'accesso ai file.",
+    allowBtn = "Consenti",
+    laterBtn = "Più tardi"
+)
+
+private val desktopImportFr = DesktopImportStrings(
+    title = "Importer depuis EasyLauncher Windows",
+    sub = "Importer plateformes, ROM et métadonnées depuis un ZIP",
+    emuHint = "Si vous importez une nouvelle plateforme, le dossier des ROMs sera créé dans /EasyLauncherAndroid/ sur le stockage interne partagé d'Android. Après l'importation, pensez à sélectionner l'émulateur souhaité dans Modifier la plateforme.",
+    existingPlatHint = "Si vous importez des ROMs pour compléter une plateforme déjà existante, EasyLauncher les placera directement dans le dossier déjà configuré pour cette plateforme.",
+    pickZipBtn = "Sélectionner une archive ZIP…",
+    invalidZip = "Le fichier sélectionné n'est pas une archive d'exportation EasyLauncher valide.",
+    conflictTitle = "Fichiers existants détectés",
+    conflictMsgFmt = { conflicts, plats -> "$conflicts fichiers déjà présents pour : $plats.\n\nVoulez-vous écraser les fichiers existants ou les conserver et ajouter uniquement les nouveaux ?" },
+    overwriteBtn = "Écraser",
+    skipBtn = "Conserver",
+    importingFmt = { d, t, name -> "Importation ($d / $t) : $name" },
+    doneTitle = "Importation terminée",
+    doneAskDeleteFmt = { added, updated, skipped -> "$added nouveaux jeux importés ($updated mis à jour, $skipped fichiers ignorés).\n\nVoulez-vous supprimer le fichier ZIP source ?" },
+    deleteZipBtn = "Supprimer le ZIP",
+    keepZipBtn = "Conserver le ZIP",
+    grantStorageBtn = "Autoriser le dossier /EasyLauncherAndroid dans la mémoire interne",
+    storagePromptTitle = "Accès au stockage partagé",
+    storagePromptMsg = "Pour enregistrer les ROMs importées dans le dossier partagé /EasyLauncherAndroid (accessible depuis le PC et les émulateurs), autorisez l'accès aux fichiers.",
+    allowBtn = "Autoriser",
+    laterBtn = "Plus tard"
+)
+
+private val desktopImportEs = DesktopImportStrings(
+    title = "Importar desde EasyLauncher Windows",
+    sub = "Importar plataformas, ROMs y metadatos desde ZIP",
+    emuHint = "Si estás importando una plataforma nueva, la carpeta con las ROMs se creará en /EasyLauncherAndroid/ dentro del almacenamiento interno compartido de Android. Después de importar, recuerda seleccionar el emulador deseado en Editar plataforma.",
+    existingPlatHint = "Si estás importando ROMs para ampliar una plataforma ya existente, EasyLauncher las añadirá directamente en la carpeta ya configurada para esa plataforma.",
+    pickZipBtn = "Seleccionar archivo ZIP…",
+    invalidZip = "El archivo seleccionado no es un archivo de exportación válido de EasyLauncher.",
+    conflictTitle = "Archivos existentes detectados",
+    conflictMsgFmt = { conflicts, plats -> "Se encontraron $conflicts archivos existentes para: $plats.\n\n¿Deseas sobrescribir los archivos iguales o mantenerlos y añadir solo los nuevos?" },
+    overwriteBtn = "Sobrescribir",
+    skipBtn = "Mantener existentes",
+    importingFmt = { d, t, name -> "Importando ($d / $t): $name" },
+    doneTitle = "Importación completada",
+    doneAskDeleteFmt = { added, updated, skipped -> "Importados $added juegos nuevos ($updated actualizados, $skipped omitidos).\n\n¿Deseas eliminar el archivo ZIP original?" },
+    deleteZipBtn = "Eliminar ZIP",
+    keepZipBtn = "Mantener ZIP",
+    grantStorageBtn = "Permitir carpeta /EasyLauncherAndroid en almacenamiento interno",
+    storagePromptTitle = "Acceso al almacenamiento compartido",
+    storagePromptMsg = "Para guardar las ROMs importadas en la carpeta compartida /EasyLauncherAndroid (visible desde PC y emuladores), permite el acceso a los archivos.",
+    allowBtn = "Permitir",
+    laterBtn = "Más tarde"
+)
+
+private val desktopImportDe = DesktopImportStrings(
+    title = "Aus EasyLauncher Windows importieren",
+    sub = "Plattformen, ROMs und Metadaten aus ZIP importieren",
+    emuHint = "Wenn du eine neue Plattform importierst, wird der ROM-Ordner unter /EasyLauncherAndroid/ im gemeinsamen internen Speicher von Android erstellt. Wähle nach dem Import den gewünschten Emulator unter Plattform bearbeiten aus.",
+    existingPlatHint = "Wenn du ROMs zur Ergänzung einer bereits vorhandenen Plattform importierst, legt EasyLauncher sie direkt im bereits konfigurierten Ordner dieser Plattform ab.",
+    pickZipBtn = "ZIP-Archiv auswählen…",
+    invalidZip = "Die ausgewählte Datei ist kein gültiges EasyLauncher-Exportarchiv.",
+    conflictTitle = "Vorhandene Dateien erkannt",
+    conflictMsgFmt = { conflicts, plats -> "$conflicts vorhandene Dateien gefunden für: $plats.\n\nMöchtest du vorhandene Dateien überschreiben oder behalten und nur neue hinzufügen?" },
+    overwriteBtn = "Überschreiben",
+    skipBtn = "Vorhandene behalten",
+    importingFmt = { d, t, name -> "Importiere ($d / $t): $name" },
+    doneTitle = "Import abgeschlossen",
+    doneAskDeleteFmt = { added, updated, skipped -> "$added neue Spiele importiert ($updated aktualisiert, $skipped übersprungen).\n\nMöchtest du die Quell-ZIP-Datei löschen?" },
+    deleteZipBtn = "ZIP löschen",
+    keepZipBtn = "ZIP behalten",
+    grantStorageBtn = "Ordner /EasyLauncherAndroid im internen Speicher erlauben",
+    storagePromptTitle = "Zugriff auf gemeinsamen Speicher",
+    storagePromptMsg = "Um importierte ROMs im gemeinsamen Ordner /EasyLauncherAndroid (für PC und Emulatoren sichtbar) zu speichern, erlaube den Dateizugriff.",
+    allowBtn = "Erlauben",
+    laterBtn = "Später"
+)
+
+val AppStrings.desktopImport: DesktopImportStrings
+    get() = when {
+        this === stringsIt -> desktopImportIt
+        this === stringsFr -> desktopImportFr
+        this === stringsEs -> desktopImportEs
+        this === stringsDe -> desktopImportDe
+        else -> desktopImportEn
+    }
