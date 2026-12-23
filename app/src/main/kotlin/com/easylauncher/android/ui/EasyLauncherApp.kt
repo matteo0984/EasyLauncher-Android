@@ -16,6 +16,13 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -587,7 +594,36 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            when (val cur = screen) {
+            AnimatedContent(
+                targetState = screen,
+                contentKey = { sc ->
+                    when (sc) {
+                        LauncherScreen.Platforms -> "platforms"
+                        is LauncherScreen.Section -> "section_${sc.platformId}_${sc.isFavorites}_${sc.favFolderId}"
+                        is LauncherScreen.GameDetail -> "detail_${sc.gameId}"
+                    }
+                },
+                transitionSpec = {
+                    fun depth(sc: LauncherScreen): Int = when (sc) {
+                        LauncherScreen.Platforms -> 0
+                        is LauncherScreen.Section -> 1
+                        is LauncherScreen.GameDetail -> 2
+                    }
+                    val dFrom = depth(initialState)
+                    val dTo = depth(targetState)
+                    if (dTo > dFrom) {
+                        (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 14 }) togetherWith
+                            (fadeOut(tween(160)) + slideOutHorizontally(tween(160)) { -it / 16 })
+                    } else if (dTo < dFrom) {
+                        (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { -it / 14 }) togetherWith
+                            (fadeOut(tween(160)) + slideOutHorizontally(tween(160)) { it / 16 })
+                    } else {
+                        fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                    }
+                },
+                label = "screen_transition"
+            ) { cur ->
+            when (cur) {
                 LauncherScreen.Platforms -> {
                     PlatformsGridScreen(
                         lib = lib,
@@ -737,6 +773,7 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                         )
                     }
                 }
+            }
             }
             if (scrapeStatus.isRunning && !showScrapeProgressDialog) {
                 Surface(

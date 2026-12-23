@@ -1162,10 +1162,13 @@ class LauncherRepository(private val context: Context? = null) {
             cur.copy(
                 games = cur.games.map { g ->
                     if (g.id == gameId) {
+                        val reachedAll = total > 0 && unlocked >= total &&
+                            (g.raAchievementsUnlocked < total || g.raAchievementsTotal == 0)
                         g.copy(
                             raGameId = raGameId,
                             raAchievementsTotal = total,
-                            raAchievementsUnlocked = unlocked
+                            raAchievementsUnlocked = unlocked,
+                            status = if (reachedAll) GameStatus.COMPLETED else g.status
                         )
                     } else g
                 }
@@ -1180,10 +1183,15 @@ class LauncherRepository(private val context: Context? = null) {
                 games = cur.games.map { g ->
                     val upd = updates[g.id]
                     if (upd != null) {
+                        val total = upd.second
+                        val unlocked = upd.third
+                        val reachedAll = total > 0 && unlocked >= total &&
+                            (g.raAchievementsUnlocked < total || g.raAchievementsTotal == 0)
                         g.copy(
                             raGameId = upd.first,
-                            raAchievementsTotal = upd.second,
-                            raAchievementsUnlocked = upd.third
+                            raAchievementsTotal = total,
+                            raAchievementsUnlocked = unlocked,
+                            status = if (reachedAll) GameStatus.COMPLETED else g.status
                         )
                     } else g
                 }
@@ -1364,14 +1372,6 @@ class LauncherRepository(private val context: Context? = null) {
                         }
                     }
 
-                    val statusStr = gObj.optString("completion_status", "")
-                    val statusEnum = when (statusStr) {
-                        "playing" -> GameStatus.IN_PROGRESS
-                        "completed" -> GameStatus.COMPLETED
-                        "to_play" -> GameStatus.TO_PLAY
-                        else -> GameStatus.NONE
-                    }
-
                     val newItem = GameItem(
                         id = nextGameId,
                         platformId = targetPlatId,
@@ -1383,14 +1383,14 @@ class LauncherRepository(private val context: Context? = null) {
                         romUri = romUriStr,
                         coverPath = coverPath,
                         favoriteFolderIds = favIds,
-                        playCount = gObj.optInt("play_count", 0),
-                        playTimeSeconds = gObj.optLong("play_time", 0L),
+                        playCount = 0,
+                        playTimeSeconds = 0L,
                         extraDiscs = discsOut,
                         isHidden = gObj.optBoolean("hidden", false),
                         raGameId = if (gObj.has("ra_game_id") && !gObj.isNull("ra_game_id")) gObj.optInt("ra_game_id") else null,
                         raAchievementsTotal = gObj.optInt("ra_achievements_total", 0),
                         raAchievementsUnlocked = gObj.optInt("ra_achievements_unlocked", 0),
-                        status = statusEnum,
+                        status = GameStatus.NONE,
                         screenshotPaths = extraShots,
                         videoUrl = gObj.optString("video_url", ""),
                         videoPath = videoPath,
@@ -1412,7 +1412,13 @@ class LauncherRepository(private val context: Context? = null) {
                     }
                     if (existingIdx >= 0) {
                         if (overwrite) {
-                            games[existingIdx] = newItem.copy(id = games[existingIdx].id)
+                            val prev = games[existingIdx]
+                            games[existingIdx] = newItem.copy(
+                                id = prev.id,
+                                status = prev.status,
+                                playCount = prev.playCount,
+                                playTimeSeconds = prev.playTimeSeconds
+                            )
                             gamesUpdated += 1
                         }
                     } else {

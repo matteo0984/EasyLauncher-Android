@@ -2737,6 +2737,65 @@ object CoverScraper {
         }.getOrNull()
     }
 
+    fun translateBatchWithGoogle(lines: List<String>, targetLangCode: String): List<String>? {
+        if (lines.isEmpty()) return emptyList()
+        val cleaned = lines.map { it.replace('\r', ' ').replace('\n', ' ').trim() }
+        val batches = mutableListOf<List<Int>>()
+        var curBatch = mutableListOf<Int>()
+        var curLen = 0
+        for (i in cleaned.indices) {
+            val txt = cleaned[i]
+            if (txt.isBlank()) continue
+            if (curBatch.isNotEmpty() && (curBatch.size >= 18 || curLen + txt.length + 1 > 1200)) {
+                batches += curBatch
+                curBatch = mutableListOf()
+                curLen = 0
+            }
+            curBatch += i
+            curLen += txt.length + 1
+        }
+        if (curBatch.isNotEmpty()) batches += curBatch
+        if (batches.isEmpty()) return cleaned
+
+        val result = cleaned.toMutableList()
+        var anyTranslated = false
+        for (batchIndices in batches) {
+            val batchTexts = batchIndices.map { cleaned[it] }
+            val joinedQuery = batchTexts.joinToString("\n")
+            val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto" +
+                "&tl=${encodeSegment(targetLangCode)}&dt=t&q=${URLEncoder.encode(joinedQuery, "UTF-8")}"
+            val bytes = httpGetBytes(url, timeoutMs = 12000)
+            var parsedBatch: List<String>? = null
+            if (bytes != null) {
+                parsedBatch = runCatching {
+                    val arr = JSONArray(bytes.toString(Charsets.UTF_8))
+                    val sentences = arr.optJSONArray(0) ?: return@runCatching null
+                    val sb = StringBuilder()
+                    for (j in 0 until sentences.length()) {
+                        sb.append(sentences.optJSONArray(j)?.optString(0).orEmpty())
+                    }
+                    val outLines = sb.toString().split('\n').map { it.trim() }
+                    if (outLines.size == batchTexts.size && outLines.all { it.isNotBlank() }) outLines else null
+                }.getOrNull()
+            }
+            if (parsedBatch != null) {
+                for (k in batchIndices.indices) {
+                    result[batchIndices[k]] = parsedBatch[k]
+                    if (parsedBatch[k] != batchTexts[k]) anyTranslated = true
+                }
+            } else {
+                for (idx in batchIndices) {
+                    val single = translateWithGoogle(cleaned[idx], targetLangCode)?.first
+                    if (!single.isNullOrBlank()) {
+                        result[idx] = single
+                        if (single != cleaned[idx]) anyTranslated = true
+                    }
+                }
+            }
+        }
+        return if (anyTranslated) result else null
+    }
+
     fun expandPlatformIds(platforms: List<PlatformItem>, selectedIds: Set<Long>): Set<Long> {
         val result = selectedIds.toMutableSet()
         var added = true
@@ -2906,6 +2965,7 @@ object CoverScraper {
 
             var imgBytes: ByteArray? = null
             var collectedMeta = mameEntry?.metadata ?: ScrapedMetadata()
+            var hasSsMeta = false
 
             if (needsMeta && collectedMeta.isIncomplete() && lbXmlDb != null) {
                 val lbMeta = lookupLaunchBoxXml(lbXmlDb, plat, titleCandidates, effectiveRawStem, lbPlatRowsCache)
@@ -2957,7 +3017,8 @@ object CoverScraper {
                     if ((hasCover || imgBytes != null) && !collectedMeta.isIncomplete()) break
                 }
             }
-            if ((imgBytes == null && !hasCover || (needsMeta && collectedMeta.isIncomplete())) && apiKeys.screenScraperUser.isNotBlank() && apiKeys.screenScraperPassword.isNotBlank()) {
+            val hasSsCreds = apiKeys.screenScraperUser.isNotBlank() && apiKeys.screenScraperPassword.isNotBlank()
+            if (((imgBytes == null && !hasCover) || needsMeta) && hasSsCreds) {
                 val romFileName = game.romUri.substringBefore('?').substringAfterLast('/')
                 val romHashes = readRomHashes(context, game.romUri)
                 val needSsCover = !hasCover && imgBytes == null
@@ -2972,8 +3033,12 @@ object CoverScraper {
                     needCover = needSsCover
                 )
                 if (imgBytes == null && bHash != null) imgBytes = bHash
-                collectedMeta = collectedMeta.mergeMissing(mHash)
-                if ((needSsCover && imgBytes == null) || (needsMeta && collectedMeta.isIncomplete())) {
+                if (!mHash.isEmpty()) {
+                    hasSsMeta = true
+                    // Priorita' Desktop: ScreenScraper vince su LaunchBox/Libretro per titolo, descrizione, giocatori
+                    collectedMeta = mHash.mergeMissing(collectedMeta)
+                }
+                if ((needSsCover && imgBytes == null) || (needsMeta && !hasSsMeta)) {
                     for (q in titleCandidates) {
                         val (b, m) = tryScreenScraperWithMeta(
                             user = apiKeys.screenScraperUser,
@@ -2986,8 +3051,11 @@ object CoverScraper {
                             needCover = needSsCover
                         )
                         if (imgBytes == null && b != null) imgBytes = b
-                        collectedMeta = collectedMeta.mergeMissing(m)
-                        if ((hasCover || imgBytes != null) && !collectedMeta.isIncomplete()) break
+                        if (!m.isEmpty()) {
+                            hasSsMeta = true
+                            collectedMeta = m.mergeMissing(collectedMeta)
+                        }
+                        if ((!needSsCover || imgBytes != null) && (!needsMeta || (hasSsMeta && !collectedMeta.isIncomplete()))) break
                     }
                 }
             }
@@ -2995,7 +3063,23 @@ object CoverScraper {
                 for (q in titleCandidates) {
                     val (b, m) = tryIgdbWithMeta(apiKeys.igdbClientId, igdbToken, q, plat)
                     if (imgBytes == null && b != null) imgBytes = b
-                    collectedMeta = collectedMeta.mergeMissing(m)
+                    if (!m.isEmpty()) {
+                        // Priorita' Desktop: IGDB vince su LaunchBox per tutti i campi, mentre ScreenScraper mantiene priorita' su titolo/descrizione/giocatori
+                        collectedMeta = if (hasSsMeta) {
+                            ScrapedMetadata(
+                                description = collectedMeta.description.ifBlank { m.description },
+                                releaseYear = m.releaseYear.ifBlank { collectedMeta.releaseYear },
+                                genre = m.genre.ifBlank { collectedMeta.genre },
+                                developer = m.developer.ifBlank { collectedMeta.developer },
+                                publisher = m.publisher.ifBlank { collectedMeta.publisher },
+                                players = collectedMeta.players.ifBlank { m.players },
+                                rating = if (m.rating > 0.0) m.rating else collectedMeta.rating,
+                                title = collectedMeta.title.ifBlank { m.title }
+                            )
+                        } else {
+                            m.mergeMissing(collectedMeta)
+                        }
+                    }
                     if ((hasCover || imgBytes != null) && !collectedMeta.isIncomplete()) break
                 }
             }

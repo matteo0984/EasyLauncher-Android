@@ -224,6 +224,9 @@ internal fun GameDetailScreen(
     var isSyncingRa by remember(game.id) { mutableStateOf(false) }
     var raProgress by remember(game.id) { mutableStateOf<com.easylauncher.android.data.RaGameProgress?>(null) }
     var showRaDialog by remember(game.id) { mutableStateOf(false) }
+    var raTranslations by remember(game.id) { mutableStateOf<Map<String, List<Pair<String, String>>>>(emptyMap()) }
+    var showRaTranslated by remember(game.id) { mutableStateOf(false) }
+    var isTranslatingRa by remember(game.id) { mutableStateOf(false) }
     var raErrorMsg by remember(game.id) { mutableStateOf<String?>(null) }
     var showRaNotConfigured by remember(game.id) { mutableStateOf(false) }
     LaunchedEffect(game.id, apiKeys.raUsername, apiKeys.raApiKey) {
@@ -678,6 +681,9 @@ internal fun GameDetailScreen(
     if (showRaDialog && raProgress != null) {
         val prog = raProgress!!
         val pct = if (prog.total > 0) ((prog.unlocked * 100.0 / prog.total).toInt().coerceIn(0, 100)) else 0
+        val canTranslateRa = language.code != "en" && prog.achievements.isNotEmpty()
+        val cachedRaTr = raTranslations[language.code]
+        val activeRaPairs = if (showRaTranslated && cachedRaTr != null) cachedRaTr else null
         AlertDialog(
             onDismissRequest = { showRaDialog = false },
             containerColor = EasySurface,
@@ -692,7 +698,10 @@ internal fun GameDetailScreen(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(prog.achievements, key = { it.id }) { ach ->
+                    items(prog.achievements.size, key = { prog.achievements[it].id }) { idx ->
+                        val ach = prog.achievements[idx]
+                        val dispTitle = activeRaPairs?.getOrNull(idx)?.first?.ifBlank { ach.title } ?: ach.title
+                        val dispDesc = activeRaPairs?.getOrNull(idx)?.second?.ifBlank { ach.description } ?: ach.description
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -711,11 +720,11 @@ internal fun GameDetailScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        ach.title,
+                                        dispTitle,
                                         color = if (ach.unlocked) EasyTextPrimary else EasyTextSecondary,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -727,12 +736,12 @@ internal fun GameDetailScreen(
                                         modifier = Modifier.padding(start = 6.dp)
                                     )
                                 }
-                                if (ach.description.isNotBlank()) {
+                                if (dispDesc.isNotBlank()) {
                                     Text(
-                                        ach.description,
+                                        dispDesc,
                                         color = EasyTextSecondary,
                                         fontSize = 11.5.sp,
-                                        maxLines = 2,
+                                        maxLines = 3,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
@@ -741,6 +750,64 @@ internal fun GameDetailScreen(
                     }
                 }
             },
+            dismissButton = if (canTranslateRa) {
+                {
+                    OutlinedButton(
+                        enabled = !isTranslatingRa,
+                        onClick = {
+                            if (cachedRaTr != null) {
+                                showRaTranslated = !showRaTranslated
+                            } else {
+                                isTranslatingRa = true
+                                val achs = prog.achievements
+                                scope.launch(Dispatchers.IO) {
+                                    val flatInputs = mutableListOf<String>()
+                                    achs.forEach { a ->
+                                        flatInputs += a.title
+                                        flatInputs += a.description
+                                    }
+                                    val translatedFlat = CoverScraper.translateBatchWithGoogle(flatInputs, language.code)
+                                    withContext(Dispatchers.Main) {
+                                        isTranslatingRa = false
+                                        if (translatedFlat != null && translatedFlat.size == flatInputs.size) {
+                                            val pairs = achs.indices.map { i ->
+                                                val trTitle = translatedFlat[i * 2].ifBlank { achs[i].title }
+                                                val trDesc = translatedFlat[i * 2 + 1].ifBlank { achs[i].description }
+                                                trTitle to trDesc
+                                            }
+                                            raTranslations = raTranslations + (language.code to pairs)
+                                            showRaTranslated = true
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, EasyAccent.copy(alpha = if (!isTranslatingRa) 0.6f else 0.25f)),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Language,
+                            contentDescription = null,
+                            tint = if (!isTranslatingRa) EasyAccent else EasyTextSecondary.copy(alpha = 0.4f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = when {
+                                isTranslatingRa -> s.translating
+                                showRaTranslated && cachedRaTr != null -> s.restoreOriginalButton
+                                else -> s.translateButton
+                            },
+                            color = if (!isTranslatingRa) EasyTextPrimary else EasyTextSecondary.copy(alpha = 0.4f),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            } else null,
             confirmButton = {
                 TextButton(onClick = { showRaDialog = false }) {
                     Text(s.close, color = EasyAccent, fontWeight = FontWeight.Bold)
