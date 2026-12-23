@@ -249,10 +249,20 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
     var resumeFocusTick by remember { mutableStateOf(0) }
     val hostView = androidx.compose.ui.platform.LocalView.current
     val isWindowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    var startupUpdateInfo by remember { mutableStateOf<com.easylauncher.android.data.AppUpdateInfo?>(null) }
     LaunchedEffect(Unit) {
         delay(100)
         hostView.requestFocus()
         resumeFocusTick++
+        delay(2500)
+        val upd = runCatching { com.easylauncher.android.data.AppUpdater.checkForUpdates() }.getOrNull()
+        if (upd != null) startupUpdateInfo = upd
+    }
+    if (startupUpdateInfo != null) {
+        AppUpdateDialog(
+            info = startupUpdateInfo!!,
+            onDismiss = { startupUpdateInfo = null }
+        )
     }
     LaunchedEffect(isWindowFocused) {
         if (isWindowFocused) {

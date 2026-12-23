@@ -633,6 +633,17 @@ internal fun SettingsDialog(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val upd = s.appUpdate
+                    val infoScope = rememberCoroutineScope()
+                    var checkingUpdate by remember { mutableStateOf(false) }
+                    var updateStatus by remember { mutableStateOf<String?>(null) }
+                    var foundUpdate by remember { mutableStateOf<com.easylauncher.android.data.AppUpdateInfo?>(null) }
+                    if (foundUpdate != null) {
+                        AppUpdateDialog(
+                            info = foundUpdate!!,
+                            onDismiss = { foundUpdate = null }
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -645,6 +656,38 @@ internal fun SettingsDialog(
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
+                    }
+                    Button(
+                        onClick = {
+                            if (checkingUpdate) return@Button
+                            checkingUpdate = true
+                            updateStatus = upd.checking
+                            infoScope.launch {
+                                val res = runCatching {
+                                    com.easylauncher.android.data.AppUpdater.checkForUpdates()
+                                }.getOrElse {
+                                    checkingUpdate = false
+                                    updateStatus = upd.errMsg
+                                    return@launch
+                                }
+                                checkingUpdate = false
+                                if (res != null) {
+                                    updateStatus = null
+                                    foundUpdate = res
+                                } else {
+                                    updateStatus = upd.upToDateFmt(com.easylauncher.android.BuildConfig.VERSION_NAME)
+                                }
+                            }
+                        },
+                        enabled = !checkingUpdate,
+                        colors = ButtonDefaults.buttonColors(containerColor = EasyAccent, contentColor = EasyBg),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (checkingUpdate) upd.checking else upd.checkBtn, fontWeight = FontWeight.Bold)
+                    }
+                    if (!updateStatus.isNullOrBlank()) {
+                        Text(updateStatus!!, color = EasyTextSecondary, fontSize = 12.sp)
                     }
                     OutlinedButton(
                         onClick = {
@@ -2864,6 +2907,117 @@ internal fun RetroAchievementsSettingsDialog(
                     label = s.close,
                     onClick = requestRaClose
                 )
+            }
+        }
+    )
+}
+
+@Composable
+internal fun AppUpdateDialog(
+    info: com.easylauncher.android.data.AppUpdateInfo,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val s = LocalAppStrings.current
+    val upd = s.appUpdate
+    val scope = rememberCoroutineScope()
+    var downloading by remember { mutableStateOf(false) }
+    var dlDone by remember { mutableStateOf(0L) }
+    var dlTotal by remember { mutableStateOf(0L) }
+    var statusMsg by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = { if (!downloading) onDismiss() },
+        containerColor = EasySurface,
+        title = {
+            Text(upd.title, color = EasyTextPrimary, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    upd.availFmt(info.version, com.easylauncher.android.BuildConfig.VERSION_NAME),
+                    color = EasyAccent,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
+                )
+                Text(
+                    info.notes.ifBlank { upd.noNotes },
+                    color = EasyTextSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())
+                )
+                if (downloading) {
+                    if (dlTotal > 0L) {
+                        LinearProgressIndicator(
+                            progress = { (dlDone.toFloat() / dlTotal.toFloat()).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = EasyAccent,
+                            trackColor = Color.White.copy(alpha = 0.12f),
+                            drawStopIndicator = {}
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = EasyAccent,
+                            trackColor = Color.White.copy(alpha = 0.12f)
+                        )
+                    }
+                }
+                if (!statusMsg.isNullOrBlank()) {
+                    Text(statusMsg!!, color = EasyTextSecondary, fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (info.downloadUrl.isBlank()) {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, android.net.Uri.parse(info.htmlUrl))
+                            )
+                        }
+                        onDismiss()
+                        return@Button
+                    }
+                    downloading = true
+                    statusMsg = upd.downloading
+                    scope.launch {
+                        val file = com.easylauncher.android.data.AppUpdater.downloadApk(
+                            context = context,
+                            url = info.downloadUrl,
+                            onProgress = { d, t ->
+                                dlDone = d
+                                dlTotal = t
+                                if (t > 0L) {
+                                    val mbD = d / (1024f * 1024f)
+                                    val mbT = t / (1024f * 1024f)
+                                    statusMsg = "${upd.downloading} (%.1f / %.1f MB)".format(mbD, mbT)
+                                }
+                            }
+                        )
+                        downloading = false
+                        if (file == null) {
+                            statusMsg = upd.errMsg
+                        } else {
+                            val launched = com.easylauncher.android.data.AppUpdater.installApk(context, file)
+                            if (launched) {
+                                onDismiss()
+                            } else {
+                                statusMsg = upd.installPermHint
+                            }
+                        }
+                    }
+                },
+                enabled = !downloading,
+                colors = ButtonDefaults.buttonColors(containerColor = EasyAccent, contentColor = EasyBg)
+            ) {
+                Text(upd.updateNowBtn, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss, enabled = !downloading) {
+                Text(s.close, color = EasyTextPrimary)
             }
         }
     )

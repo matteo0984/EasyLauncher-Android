@@ -1881,3 +1881,90 @@ val AppStrings.desktopImport: DesktopImportStrings
         this === stringsDe -> desktopImportDe
         else -> desktopImportEn
     }
+
+data class AppUpdateStrings(
+    val checkBtn: String,
+    val checking: String,
+    val title: String,
+    val availFmt: (String, String) -> String,
+    val noNotes: String,
+    val updateNowBtn: String,
+    val downloading: String,
+    val upToDateFmt: (String) -> String,
+    val errMsg: String,
+    val installPermHint: String
+)
+
+private val appUpdateEn = AppUpdateStrings(
+    checkBtn = "Check for updates",
+    checking = "Checking for updates…",
+    title = "EasyLauncher Update",
+    availFmt = { newV, curV -> "New version available: v$newV (current: v$curV)" },
+    noNotes = "New release available on GitHub.",
+    updateNowBtn = "Update now",
+    downloading = "Downloading APK…",
+    upToDateFmt = { v -> "EasyLauncher is already up to date (v$v)." },
+    errMsg = "Could not check or download the update.",
+    installPermHint = "Allow installing apps from this source, then tap Update now again."
+)
+
+private val appUpdateIt = AppUpdateStrings(
+    checkBtn = "Controlla aggiornamenti",
+    checking = "Controllo aggiornamenti…",
+    title = "Aggiornamento EasyLauncher",
+    availFmt = { newV, curV -> "Nuova versione disponibile: v$newV (attuale: v$curV)" },
+    noNotes = "Nuova versione disponibile su GitHub.",
+    updateNowBtn = "Aggiorna ora",
+    downloading = "Scaricamento APK…",
+    upToDateFmt = { v -> "EasyLauncher è già aggiornato all'ultima versione (v$v)." },
+    errMsg = "Impossibile verificare o scaricare l'aggiornamento.",
+    installPermHint = "Consenti l'installazione da questa origine, poi premi di nuovo Aggiorna ora."
+)
+
+private val appUpdateFr = AppUpdateStrings(
+    checkBtn = "Rechercher des mises à jour",
+    checking = "Recherche des mises à jour…",
+    title = "Mise à jour EasyLauncher",
+    availFmt = { newV, curV -> "Nouvelle version disponible : v$newV (actuelle : v$curV)" },
+    noNotes = "Nouvelle version disponible sur GitHub.",
+    updateNowBtn = "Mettre à jour",
+    downloading = "Téléchargement de l'APK…",
+    upToDateFmt = { v -> "EasyLauncher est déjà à jour (v$v)." },
+    errMsg = "Impossible de vérifier ou télécharger la mise à jour.",
+    installPermHint = "Autorisez l'installation depuis cette source, puis appuyez à nouveau sur Mettre à jour."
+)
+
+private val appUpdateEs = AppUpdateStrings(
+    checkBtn = "Buscar actualizaciones",
+    checking = "Buscando actualizaciones…",
+    title = "Actualización de EasyLauncher",
+    availFmt = { newV, curV -> "Nueva versión disponible: v$newV (actual: v$curV)" },
+    noNotes = "Nueva versión disponible en GitHub.",
+    updateNowBtn = "Actualizar ahora",
+    downloading = "Descargando APK…",
+    upToDateFmt = { v -> "EasyLauncher ya está actualizado (v$v)." },
+    errMsg = "No se pudo comprobar o descargar la actualización.",
+    installPermHint = "Permite instalar aplicaciones desde esta fuente y pulsa Actualizar ahora de nuevo."
+)
+
+private val appUpdateDe = AppUpdateStrings(
+    checkBtn = "Nach Updates suchen",
+    checking = "Suche nach Updates…",
+    title = "EasyLauncher Update",
+    availFmt = { newV, curV -> "Neue Version verfügbar: v$newV (aktuell: v$curV)" },
+    noNotes = "Neue Version auf GitHub verfügbar.",
+    updateNowBtn = "Jetzt aktualisieren",
+    downloading = "APK wird heruntergeladen…",
+    upToDateFmt = { v -> "EasyLauncher ist bereits aktuell (v$v)." },
+    errMsg = "Update konnte nicht geprüft oder heruntergeladen werden.",
+    installPermHint = "Erlaube Installationen aus dieser Quelle und tippe erneut auf Jetzt aktualisieren."
+)
+
+val AppStrings.appUpdate: AppUpdateStrings
+    get() = when {
+        this === stringsIt -> appUpdateIt
+        this === stringsFr -> appUpdateFr
+        this === stringsEs -> appUpdateEs
+        this === stringsDe -> appUpdateDe
+        else -> appUpdateEn
+    }
