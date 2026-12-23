@@ -80,3 +80,5 @@ The output APK is copied to `app/build/outputs/apk/debug/EasyLauncher.apk`.
 ## License
 
 Released under the **[MIT License](LICENSE)**.
+
+> **Disclaimer:** All game titles, box art, and logos shown in screenshots belong to their respective owners and are used solely to demonstrate the frontend UI. This repository does not include any ROMs, BIOS, or copyrighted game files.

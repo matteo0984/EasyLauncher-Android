@@ -71,3 +71,5 @@ L'APK compilato viene salvato in `app/build/outputs/apk/debug/EasyLauncher.apk`.
 ## Licenza
 
 Rilasciato sotto licenza **[MIT License](LICENSE)**.
+
+> **Disclaimer:** tutti i titoli, le copertine e i loghi mostrati negli screenshot appartengono ai rispettivi proprietari e sono usati a solo scopo dimostrativo dell'interfaccia. Il repository non include ROM, BIOS né file di gioco protetti da copyright.
