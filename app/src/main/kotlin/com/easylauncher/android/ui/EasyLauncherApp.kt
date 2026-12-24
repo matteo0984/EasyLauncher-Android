@@ -341,7 +341,6 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
         if (summary != null) {
             showScrapeProgressDialog = false
             coverSummaryDialog = summary
-            CoverScrapeService.clearSummary()
         }
     }
     var showApiKeysDialog by remember { mutableStateOf(false) }
@@ -1563,7 +1562,10 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
             "videoFile" to s.scrapeOptVideoDownload
         )
         AlertDialog(
-            onDismissRequest = { coverSummaryDialog = null },
+            onDismissRequest = {
+                coverSummaryDialog = null
+                CoverScrapeService.clearSummary()
+            },
             containerColor = EasySurface,
             title = { Text(s.downloadComplete, color = EasyTextPrimary, fontWeight = FontWeight.Bold) },
             text = {
@@ -1653,7 +1655,10 @@ fun EasyLauncherApp(repository: LauncherRepository? = null) {
                 }
             } else null,
             confirmButton = {
-                Button(onClick = { coverSummaryDialog = null }) {
+                Button(onClick = {
+                    coverSummaryDialog = null
+                    CoverScrapeService.clearSummary()
+                }) {
                     Text("OK")
                 }
             }
