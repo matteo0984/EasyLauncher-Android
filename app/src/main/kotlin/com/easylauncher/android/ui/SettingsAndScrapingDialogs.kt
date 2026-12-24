@@ -233,6 +233,7 @@ internal fun SettingsDialog(
     val isCompactHeight = cfg.screenHeightDp < 540
     var showInfoDialog by remember { mutableStateOf(false) }
     var showInterfaceDialog by remember { mutableStateOf(false) }
+    var showCheckUpdateDialog by remember { mutableStateOf(false) }
 
     @Composable
     fun settingsOptionCard(
@@ -288,6 +289,31 @@ internal fun SettingsDialog(
         }
     }
 
+    @Composable
+    fun settingsSectionBox(
+        title: String,
+        content: @Composable () -> Unit
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(EasyBg.copy(alpha = 0.35f))
+                .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isCompactHeight || isLandscape) 7.dp else 8.dp)
+        ) {
+            Text(
+                text = title,
+                color = EasyAccent,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(start = 2.dp)
+            )
+            content()
+        }
+    }
+
     if (isLandscape) {
         androidx.compose.ui.window.Dialog(
             onDismissRequest = onDismiss,
@@ -318,125 +344,159 @@ internal fun SettingsDialog(
                             fontSize = 17.sp,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = onDismiss) {
-                            Text(s.close, color = EasyTextSecondary)
-                        }
                     }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        settingsSectionBox(s.settingsSecPlatforms) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                settingsOptionCard(
+                                    icon = Icons.Default.CreateNewFolder,
+                                    title = s.newPlatformTitle,
+                                    subtitle = s.newPlatformSub,
+                                    onClick = onNewPlatform,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                settingsOptionCard(
+                                    icon = Icons.Default.Refresh,
+                                    title = s.refreshFoldersTitle,
+                                    subtitle = s.refreshFoldersSub,
+                                    onClick = onRefreshPlatformFolders,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                settingsOptionCard(
+                                    icon = Icons.Default.Image,
+                                    title = s.downloadCoversTitle,
+                                    subtitle = s.downloadCoversSub,
+                                    onClick = onOpenScrapeCovers,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+
+                        settingsSectionBox(s.settingsSecOptions) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                settingsOptionCard(
+                                    icon = Icons.Default.EmojiEvents,
+                                    title = s.raTitle,
+                                    subtitle = s.raSettingsSub,
+                                    onClick = onOpenRetroAchievements,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                settingsOptionCard(
+                                    icon = Icons.Default.Visibility,
+                                    title = s.hiddenGamesTitle(hiddenGamesCount),
+                                    subtitle = if (hiddenGamesCount > 0) s.hiddenGamesSub else s.hiddenGamesEmpty,
+                                    onClick = onOpenHiddenGames,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                settingsOptionCard(
+                                    icon = Icons.Default.GridView,
+                                    title = s.interfaceTitle,
+                                    subtitle = s.interfaceSub,
+                                    onClick = { showInterfaceDialog = true },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                settingsOptionCard(
+                                    icon = Icons.Default.Language,
+                                    title = s.languageTitle,
+                                    subtitle = s.languageSub,
+                                    onClick = onOpenLanguage,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                settingsOptionCard(
+                                    icon = Icons.Default.SportsEsports,
+                                    title = s.controllerSettingsTitle,
+                                    subtitle = s.controllerSettingsSub,
+                                    onClick = onOpenControllerSettings,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+
+                        settingsSectionBox(s.settingsSecTools) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                settingsOptionCard(
+                                    icon = Icons.Default.FolderOpen,
+                                    title = s.desktopImport.title,
+                                    subtitle = s.desktopImport.sub,
+                                    onClick = onOpenImportWindows,
+                                    modifier = Modifier.weight(1f),
+                                    customIcon = { WindowsToAndroidIcon() }
+                                )
+                                settingsOptionCard(
+                                    icon = Icons.Default.Refresh,
+                                    title = s.appUpdate.checkBtn,
+                                    subtitle = "v${com.easylauncher.android.BuildConfig.VERSION_NAME}",
+                                    onClick = { showCheckUpdateDialog = true },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                        settingsOptionCard(
-                            icon = Icons.Default.CreateNewFolder,
-                            title = s.newPlatformTitle,
-                            subtitle = s.newPlatformSub,
-                            onClick = onNewPlatform,
-                            modifier = Modifier.weight(1f)
-                        )
-                        settingsOptionCard(
-                            icon = Icons.Default.Refresh,
-                            title = s.refreshFoldersTitle,
-                            subtitle = s.refreshFoldersSub,
-                            onClick = onRefreshPlatformFolders,
-                            modifier = Modifier.weight(1f)
-                        )
+                            settingsOptionCard(
+                                icon = Icons.Default.Home,
+                                title = s.homeLauncherTitle,
+                                subtitle = if (homeLauncherEnabled) s.homeLauncherEnabledSub else s.homeLauncherDisabledSub,
+                                onClick = onToggleHomeLauncher,
+                                modifier = Modifier.weight(1f)
+                            )
+                            settingsOptionCard(
+                                icon = Icons.Default.Settings,
+                                title = s.androidSettingsTitle,
+                                subtitle = s.androidSettingsSub,
+                                onClick = onOpenAndroidSettings,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        settingsOptionCard(
-                            icon = Icons.Default.Image,
-                            title = s.downloadCoversTitle,
-                            subtitle = s.downloadCoversSub,
-                            onClick = onOpenScrapeCovers,
-                            modifier = Modifier.weight(1f)
-                        )
-                        settingsOptionCard(
-                            icon = Icons.Default.EmojiEvents,
-                            title = s.raTitle,
-                            subtitle = s.raSettingsSub,
-                            onClick = onOpenRetroAchievements,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        settingsOptionCard(
-                            icon = Icons.Default.Visibility,
-                            title = s.hiddenGamesTitle(hiddenGamesCount),
-                            subtitle = if (hiddenGamesCount > 0) s.hiddenGamesSub else s.hiddenGamesEmpty,
-                            onClick = onOpenHiddenGames,
-                            modifier = Modifier.weight(1f)
-                        )
-                        settingsOptionCard(
-                            icon = Icons.Default.GridView,
-                            title = s.interfaceTitle,
-                            subtitle = s.interfaceSub,
-                            onClick = { showInterfaceDialog = true },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        settingsOptionCard(
-                            icon = Icons.Default.SportsEsports,
-                            title = s.controllerSettingsTitle,
-                            subtitle = s.controllerSettingsSub,
-                            onClick = onOpenControllerSettings,
-                            modifier = Modifier.weight(1f)
-                        )
-                        settingsOptionCard(
-                            icon = Icons.Default.Language,
-                            title = s.languageTitle,
-                            subtitle = s.languageSub,
-                            onClick = onOpenLanguage,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        settingsOptionCard(
-                            icon = Icons.Default.Info,
-                            title = s.infoTitle,
-                            subtitle = s.infoSubtitle,
-                            onClick = { showInfoDialog = true },
-                            modifier = Modifier.weight(1f)
-                        )
-                        settingsOptionCard(
-                            icon = Icons.Default.Home,
-                            title = s.homeLauncherTitle,
-                            subtitle = if (homeLauncherEnabled) s.homeLauncherEnabledSub else s.homeLauncherDisabledSub,
-                            onClick = onToggleHomeLauncher,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        settingsOptionCard(
-                            icon = Icons.Default.Settings,
-                            title = s.androidSettingsTitle,
-                            subtitle = s.androidSettingsSub,
-                            onClick = onOpenAndroidSettings,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(Modifier.weight(1f))
-                    }
+                        TextButton(onClick = { showInfoDialog = true }) {
+                            Icon(Icons.Default.Info, contentDescription = null, tint = EasyAccent, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(s.infoTitle, color = EasyTextPrimary, fontWeight = FontWeight.SemiBold)
+                        }
+                        TextButton(onClick = onDismiss) {
+                            Text(s.close, color = EasyTextSecondary)
+                        }
                     }
                 }
             }
@@ -471,79 +531,88 @@ internal fun SettingsDialog(
                             .fillMaxWidth()
                             .weight(1f, fill = false)
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 7.dp else 9.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 10.dp)
                     ) {
-                        settingsOptionCard(
-                            icon = Icons.Default.CreateNewFolder,
-                            title = s.newPlatformTitle,
-                            subtitle = s.newPlatformSub,
-                            onClick = onNewPlatform,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        settingsOptionCard(
-                            icon = Icons.Default.Refresh,
-                            title = s.refreshFoldersTitle,
-                            subtitle = s.refreshFoldersSub,
-                            onClick = onRefreshPlatformFolders,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        settingsOptionCard(
-                            icon = Icons.Default.Image,
-                            title = s.downloadCoversTitle,
-                            subtitle = s.downloadCoversSub,
-                            onClick = onOpenScrapeCovers,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        settingsOptionCard(
-                            icon = Icons.Default.EmojiEvents,
-                            title = s.raTitle,
-                            subtitle = s.raSettingsSub,
-                            onClick = onOpenRetroAchievements,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        settingsOptionCard(
-                            icon = Icons.Default.FolderOpen,
-                            title = s.desktopImport.title,
-                            subtitle = s.desktopImport.sub,
-                            onClick = onOpenImportWindows,
-                            modifier = Modifier.fillMaxWidth(),
-                            customIcon = { WindowsToAndroidIcon() }
-                        )
-                        settingsOptionCard(
-                            icon = Icons.Default.Visibility,
-                            title = s.hiddenGamesTitle(hiddenGamesCount),
-                            subtitle = if (hiddenGamesCount > 0) s.hiddenGamesSub else s.hiddenGamesEmpty,
-                            onClick = onOpenHiddenGames,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        settingsOptionCard(
-                            icon = Icons.Default.GridView,
-                            title = s.interfaceTitle,
-                            subtitle = s.interfaceSub,
-                            onClick = { showInterfaceDialog = true },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        settingsOptionCard(
-                            icon = Icons.Default.SportsEsports,
-                            title = s.controllerSettingsTitle,
-                            subtitle = s.controllerSettingsSub,
-                            onClick = onOpenControllerSettings,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        settingsOptionCard(
-                            icon = Icons.Default.Language,
-                            title = s.languageTitle,
-                            subtitle = s.languageSub,
-                            onClick = onOpenLanguage,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        settingsOptionCard(
-                            icon = Icons.Default.Info,
-                            title = s.infoTitle,
-                            subtitle = s.infoSubtitle,
-                            onClick = { showInfoDialog = true },
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        settingsSectionBox(s.settingsSecPlatforms) {
+                            settingsOptionCard(
+                                icon = Icons.Default.CreateNewFolder,
+                                title = s.newPlatformTitle,
+                                subtitle = s.newPlatformSub,
+                                onClick = onNewPlatform,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            settingsOptionCard(
+                                icon = Icons.Default.Refresh,
+                                title = s.refreshFoldersTitle,
+                                subtitle = s.refreshFoldersSub,
+                                onClick = onRefreshPlatformFolders,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            settingsOptionCard(
+                                icon = Icons.Default.Image,
+                                title = s.downloadCoversTitle,
+                                subtitle = s.downloadCoversSub,
+                                onClick = onOpenScrapeCovers,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        settingsSectionBox(s.settingsSecOptions) {
+                            settingsOptionCard(
+                                icon = Icons.Default.EmojiEvents,
+                                title = s.raTitle,
+                                subtitle = s.raSettingsSub,
+                                onClick = onOpenRetroAchievements,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            settingsOptionCard(
+                                icon = Icons.Default.Visibility,
+                                title = s.hiddenGamesTitle(hiddenGamesCount),
+                                subtitle = if (hiddenGamesCount > 0) s.hiddenGamesSub else s.hiddenGamesEmpty,
+                                onClick = onOpenHiddenGames,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            settingsOptionCard(
+                                icon = Icons.Default.GridView,
+                                title = s.interfaceTitle,
+                                subtitle = s.interfaceSub,
+                                onClick = { showInterfaceDialog = true },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            settingsOptionCard(
+                                icon = Icons.Default.Language,
+                                title = s.languageTitle,
+                                subtitle = s.languageSub,
+                                onClick = onOpenLanguage,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            settingsOptionCard(
+                                icon = Icons.Default.SportsEsports,
+                                title = s.controllerSettingsTitle,
+                                subtitle = s.controllerSettingsSub,
+                                onClick = onOpenControllerSettings,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        settingsSectionBox(s.settingsSecTools) {
+                            settingsOptionCard(
+                                icon = Icons.Default.FolderOpen,
+                                title = s.desktopImport.title,
+                                subtitle = s.desktopImport.sub,
+                                onClick = onOpenImportWindows,
+                                modifier = Modifier.fillMaxWidth(),
+                                customIcon = { WindowsToAndroidIcon() }
+                            )
+                            settingsOptionCard(
+                                icon = Icons.Default.Refresh,
+                                title = s.appUpdate.checkBtn,
+                                subtitle = "v${com.easylauncher.android.BuildConfig.VERSION_NAME}",
+                                onClick = { showCheckUpdateDialog = true },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
                         settingsOptionCard(
                             icon = Icons.Default.Home,
                             title = s.homeLauncherTitle,
@@ -561,8 +630,14 @@ internal fun SettingsDialog(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        TextButton(onClick = { showInfoDialog = true }) {
+                            Icon(Icons.Default.Info, contentDescription = null, tint = EasyAccent, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(s.infoTitle, color = EasyTextPrimary, fontWeight = FontWeight.SemiBold)
+                        }
                         TextButton(onClick = onDismiss) {
                             Text(s.close, color = EasyTextSecondary)
                         }
@@ -633,17 +708,6 @@ internal fun SettingsDialog(
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val upd = s.appUpdate
-                    val infoScope = rememberCoroutineScope()
-                    var checkingUpdate by remember { mutableStateOf(false) }
-                    var updateStatus by remember { mutableStateOf<String?>(null) }
-                    var foundUpdate by remember { mutableStateOf<com.easylauncher.android.data.AppUpdateInfo?>(null) }
-                    if (foundUpdate != null) {
-                        AppUpdateDialog(
-                            info = foundUpdate!!,
-                            onDismiss = { foundUpdate = null }
-                        )
-                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -656,38 +720,6 @@ internal fun SettingsDialog(
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
-                    }
-                    Button(
-                        onClick = {
-                            if (checkingUpdate) return@Button
-                            checkingUpdate = true
-                            updateStatus = upd.checking
-                            infoScope.launch {
-                                val res = runCatching {
-                                    com.easylauncher.android.data.AppUpdater.checkForUpdates()
-                                }.getOrElse {
-                                    checkingUpdate = false
-                                    updateStatus = upd.errMsg
-                                    return@launch
-                                }
-                                checkingUpdate = false
-                                if (res != null) {
-                                    updateStatus = null
-                                    foundUpdate = res
-                                } else {
-                                    updateStatus = upd.upToDateFmt(com.easylauncher.android.BuildConfig.VERSION_NAME)
-                                }
-                            }
-                        },
-                        enabled = !checkingUpdate,
-                        colors = ButtonDefaults.buttonColors(containerColor = EasyAccent, contentColor = EasyBg),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(if (checkingUpdate) upd.checking else upd.checkBtn, fontWeight = FontWeight.Bold)
-                    }
-                    if (!updateStatus.isNullOrBlank()) {
-                        Text(updateStatus!!, color = EasyTextSecondary, fontSize = 12.sp)
                     }
                     OutlinedButton(
                         onClick = {
@@ -715,6 +747,77 @@ internal fun SettingsDialog(
                 }
             }
         )
+    }
+
+    if (showCheckUpdateDialog) {
+        val upd = s.appUpdate
+        var checkingUpdate by remember { mutableStateOf(true) }
+        var updateStatus by remember { mutableStateOf<String?>(upd.checking) }
+        var foundUpdate by remember { mutableStateOf<com.easylauncher.android.data.AppUpdateInfo?>(null) }
+
+        LaunchedEffect(Unit) {
+            val res = runCatching {
+                com.easylauncher.android.data.AppUpdater.checkForUpdates()
+            }.getOrElse {
+                checkingUpdate = false
+                updateStatus = upd.errMsg
+                return@LaunchedEffect
+            }
+            checkingUpdate = false
+            if (res != null) {
+                updateStatus = null
+                foundUpdate = res
+            } else {
+                updateStatus = upd.upToDateFmt(com.easylauncher.android.BuildConfig.VERSION_NAME)
+            }
+        }
+
+        if (foundUpdate != null) {
+            AppUpdateDialog(
+                info = foundUpdate!!,
+                onDismiss = {
+                    foundUpdate = null
+                    showCheckUpdateDialog = false
+                }
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = { if (!checkingUpdate) showCheckUpdateDialog = false },
+                containerColor = EasySurface,
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, tint = EasyAccent)
+                        Text(upd.checkBtn, color = EasyTextPrimary, fontWeight = FontWeight.Bold)
+                    }
+                },
+                text = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (checkingUpdate) {
+                            CircularProgressIndicator(
+                                color = EasyAccent,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Text(updateStatus.orEmpty(), color = EasyTextSecondary, fontSize = 14.sp)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !checkingUpdate,
+                        onClick = { showCheckUpdateDialog = false }
+                    ) {
+                        Text(s.close, color = EasyAccent, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -1086,6 +1189,7 @@ internal fun LanguageDialog(
     val isCompactHeight = cfg.screenHeightDp < 540
     var showInfoDialog by remember { mutableStateOf(false) }
     var showInterfaceDialog by remember { mutableStateOf(false) }
+    var showCheckUpdateDialog by remember { mutableStateOf(false) }
 
     @Composable
     fun languageRow(lang: AppLanguage, modifier: Modifier = Modifier) {
@@ -1708,6 +1812,7 @@ internal fun ScrapeCoversDialog(
     val isCompactHeight = cfg.screenHeightDp < 540
     var showInfoDialog by remember { mutableStateOf(false) }
     var showInterfaceDialog by remember { mutableStateOf(false) }
+    var showCheckUpdateDialog by remember { mutableStateOf(false) }
 
     fun familyGamesFor(pid: Long?): List<GameItem> {
         if (pid == null) return games

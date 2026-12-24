@@ -290,6 +290,30 @@ class AppStrings(
             "Zufällig" -> "GitHub öffnen"
             else -> "Open GitHub"
         }
+    val settingsSecPlatforms: String
+        get() = when (randomGameBtn) {
+            "Casuale" -> "Gestione Piattaforme"
+            "Aléatoire" -> "Gestion des Plateformes"
+            "Aleatorio" -> "Gestión de Plataformas"
+            "Zufällig" -> "Plattformverwaltung"
+            else -> "Platform Management"
+        }
+    val settingsSecOptions: String
+        get() = when (randomGameBtn) {
+            "Casuale" -> "Opzioni"
+            "Aléatoire" -> "Options"
+            "Aleatorio" -> "Opciones"
+            "Zufällig" -> "Optionen"
+            else -> "Options"
+        }
+    val settingsSecTools: String
+        get() = when (randomGameBtn) {
+            "Casuale" -> "Strumenti"
+            "Aléatoire" -> "Outils"
+            "Aleatorio" -> "Herramientas"
+            "Zufällig" -> "Werkzeuge"
+            else -> "Tools"
+        }
 }
 
 private val stringsEn = AppStrings(
